@@ -22,7 +22,7 @@ class RapidOcr implements ImageUnderstandingService {
         }
         var requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(1));
-        requestFactory.setReadTimeout(Duration.ofSeconds(15));
+        requestFactory.setReadTimeout(Duration.ofSeconds(40));
         this.client = RestClient.builder().baseUrl(uri.toString()).requestFactory(requestFactory).build();
     }
 

@@ -43,7 +43,7 @@ def upload(image, *, token=None, expected=200, filename="software-center.png"):
         "Content-Type: image/png\r\n\r\n"
     ).encode() + image + f"\r\n--{boundary}--\r\n".encode()
     try:
-        response = urlopen(Request(BASE + "/api/attachments/upload", data=body, headers=headers), timeout=30)
+        response = urlopen(Request(BASE + "/api/attachments/upload", data=body, headers=headers), timeout=55)
     except HTTPError as error:
         response = error
     with response:

@@ -62,7 +62,13 @@ def main():
     parser.add_argument("--port", type=int, default=8092)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    engine = RapidOCR(params={"Global.log_level": "warning", "EngineConfig.onnxruntime.intra_op_num_threads": 2})
+    engine = RapidOCR(params={
+        "Global.log_level": "warning",
+        "Det.limit_type": "max",
+        "Det.limit_side_len": 1280,
+        "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+    })
     warmup = np.full((180, 800, 3), 255, dtype=np.uint8)
     cv2.putText(warmup, "Error 0x80070005", (20, 100), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 3)
     engine(warmup)
