@@ -1,0 +1,18 @@
+spring:
+  ai:
+    model.embedding: openai
+    openai:
+      embedding:
+        base-url: ${EMBEDDING_BASE_URL}
+        api-key: ${EMBEDDING_API_KEY}
+        model: ${EMBEDDING_MODEL}
+        timeout: 5s
+        max-retries: 0
+itxia:
+  wiki-vector:
+    url: ${QDRANT_URL:http://127.0.0.1:6333}
+    api-key: ${QDRANT_API_KEY:}
+    collection: ${QDRANT_WIKI_COLLECTION:itxia_wiki}
+    dimensions: ${EMBEDDING_DIMENSIONS}
+    min-score: ${QDRANT_WIKI_MIN_SCORE:0.4}
+    poll-millis: ${QDRANT_WIKI_POLL_MILLIS:5000}

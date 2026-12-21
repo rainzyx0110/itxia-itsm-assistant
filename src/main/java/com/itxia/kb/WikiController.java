@@ -15,10 +15,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/kb")
 class WikiController {
-    private final WikiSearch search;
+    private final WikiRetrieval search;
     private final WikiReviewService review;
 
-    WikiController(WikiSearch search, WikiReviewService review) {
+    WikiController(WikiRetrieval search, WikiReviewService review) {
         this.search = search;
         this.review = review;
     }

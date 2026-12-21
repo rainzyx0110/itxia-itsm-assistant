@@ -48,7 +48,7 @@ paths:
           schema: {type: string, maxLength: 200, default: ''}
       responses:
         '200':
-          description: 已发布词条
+          description: 已发布词条，启用向量检索时融合全文与语义结果
           content:
             application/json:
               schema:

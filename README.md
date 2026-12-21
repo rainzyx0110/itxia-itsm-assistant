@@ -7,7 +7,7 @@
 
 ## 当前可运行版本
 
-公共底座包括 Compose、15 张表的 Flyway V1、参考数据、JWT/RBAC、统一响应和 Vue 门户。成员 B 第一段实现了已发布 Wiki 全文检索、修订草稿、主管审核发布，以及调用两个只读 Wiki 工具的单轮排障助手。没有配置模型时，门户直接返回 MySQL 检索结果。
+公共底座包括 Compose、15 张表的 Flyway V1、参考数据、JWT/RBAC、统一响应和 Vue 门户。成员 B 第一段实现了已发布 Wiki 全文检索、修订草稿、主管审核发布，以及调用两个只读 Wiki 工具的单轮排障助手。可单独接入 Embedding 和 Qdrant，使用 MySQL 全文与向量召回的混合检索。
 
 ### 本地启动
 
@@ -33,6 +33,25 @@ npm run dev
 
 启用真实模型时，在运行命令前通过环境注入 `MODEL_BASE_URL`（OpenAI 兼容 API 根地址，通常包含 `/v1`）、`MODEL_NAME` 和 `MODEL_API_KEY`，将 profile 改成 `demo,ai`。仅使用仿真故障和 SOP 做外部模型联调。
 
+### Wiki 向量同步和混合检索
+
+`vector` profile 可与 `demo`、`ai` 组合。Chat 继续用 `MODEL_*`，Embedding 使用自己的 OpenAI 兼容端点和模型。为同一个 Qdrant 集合配置固定的 Embedding 模型及维度。更换模型时指定新集合，即使新旧模型的维度相同。
+
+```bash
+export EMBEDDING_BASE_URL="https://<embedding-endpoint>/v1"
+export EMBEDDING_MODEL="<embedding-model>"
+export EMBEDDING_DIMENSIONS="<输出维度>"
+export QDRANT_WIKI_COLLECTION=itxia_wiki
+# 通过本地环境注入 EMBEDDING_API_KEY
+mvn -Dspring-boot.run.profiles=demo,ai,vector spring-boot:run
+```
+
+默认连接 `http://127.0.0.1:6333`。远程 Qdrant 可通过 `QDRANT_URL`、`QDRANT_API_KEY` 配置。程序会创建缺失的 Cosine 集合，并核验已有集合的维度。同步任务默认每轮结束后等待 5 秒，可通过 `QDRANT_WIKI_POLL_MILLIS` 调整。它以 MySQL 已发布版本为准，启动后补齐种子词条，发现新版后覆盖同一词条的 Qdrant 向量，失败后下轮重试。向量使用标题、症状摘要及完整正文的前 4,000 字符。
+
+检索融合 MySQL 全文排名和 Qdrant 相似度排名，返回最多 5 个候选。向量命中的词条与版本会再到 MySQL 校验，正文由 AI 读取已发布记录。新版本发布后会立刻供 MySQL 查询，在下一轮同步后参与向量检索。向量不可用时继续提供 MySQL 检索。相似度阈值默认 0.4，可用 `QDRANT_WIKI_MIN_SCORE` 按模型调整。
+
+真机联调可在演示数据库和专用集合中运行 `python3 scripts/smoke_wiki_vector.py`。脚本会提交并发布一版 VPN SOP，验证草稿期间索引未变、发布后同一向量点被更新，以及 AI 的答案和来源都使用新版。脚本可选 `ITXIA_SEMANTIC_QUERY` 验证额外的语义查询。
+
 ### 前后端接口
 
 [OpenAPI 联调契约](docs/openapi.yaml)
@@ -51,7 +70,7 @@ npm run dev
 
 冒烟检查请使用可写的演示数据库，并在同一个已设置演示密码的环境运行 `python3 scripts/smoke.py`。开启模型后运行 `python3 scripts/smoke.py --model`。脚本会发布一个新的 VPN 词条版本。
 
-A/B 联调时在此版 DDL 上继续确认工单与台账接口。Redis 和 Qdrant 已纳入 Compose。工单状态机、SLA、向量同步、OCR、多 Agent/HITL 和 MCP 是后续里程碑。
+A/B 联调时在此版 DDL 上继续确认工单与台账接口。Redis 和 Qdrant 已纳入 Compose。工单状态机、SLA、OCR、多 Agent/HITL 和 MCP 是后续里程碑。
 
 ---
 
