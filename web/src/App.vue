@@ -6,6 +6,8 @@ const username = ref('')
 const password = ref('')
 const active = ref('assist')
 const question = ref('')
+const screenshot = ref(null)
+const uploading = ref(false)
 const keyword = ref('')
 const reply = ref(null)
 const articles = ref([])
@@ -20,11 +22,12 @@ const roles = { EMPLOYEE: '员工', ENGINEER: '运维工程师', SUPERVISOR: '�
 async function api(path, body) {
   const headers = { Accept: 'application/json' }
   if (session.value) headers.Authorization = 'Bearer ' + session.value.accessToken
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   const response = await fetch('/api' + path, {
     headers,
     method: body === undefined ? 'GET' : 'POST',
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: isForm || body === undefined ? body : JSON.stringify(body)
   })
   if (response.status === 401 && session.value) logout()
   const data = await response.json()
@@ -57,6 +60,7 @@ function logout() {
   session.value = null
   active.value = 'assist'
   question.value = ''
+  screenshot.value = null
   keyword.value = ''
   reply.value = null
   articles.value = []
@@ -81,10 +85,33 @@ function navigate(tab) {
   })
 }
 
+function uploadScreenshot(event) {
+  const input = event.target
+  const file = input.files[0]
+  input.value = ''
+  if (!file) return
+  return run(async () => {
+    uploading.value = true
+    screenshot.value = null
+    reply.value = null
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const uploaded = await api('/attachments/upload', form)
+      screenshot.value = { ...uploaded, filename: file.name }
+    } finally {
+      uploading.value = false
+    }
+  })
+}
+
 function ask() {
   return run(async () => {
     reply.value = null
-    reply.value = await api('/ai/troubleshoot', { question: question.value })
+    reply.value = await api('/ai/troubleshoot', {
+      question: question.value,
+      attachmentId: screenshot.value?.attachmentId
+    })
   })
 }
 
@@ -146,9 +173,29 @@ function decide(draft, publish) {
       <section v-if="active === 'assist'">
         <h1>IT 排障助手</h1>
         <form class="panel" @submit.prevent="ask">
-          <label>描述你的问题<textarea v-model.trim="question" required maxlength="200" rows="3"
+          <label>描述你的问题<textarea v-model.trim="question" maxlength="200" rows="3"
             placeholder="例如：更换电脑后 VPN 连不上，怎么排查？"></textarea></label>
-          <button :disabled="busy || !question">{{ busy ? '查找中…' : '开始排查' }}</button>
+          <label>报错截图 <span class="field-hint">PNG 或 JPEG，最大 5 MB</span>
+            <input type="file" accept="image/png,image/jpeg" :disabled="busy" @change="uploadScreenshot">
+          </label>
+          <p v-if="uploading" role="status">正在本地识别截图…</p>
+          <section v-if="screenshot" class="screenshot">
+            <div class="actions">
+              <strong>{{ screenshot.filename }}</strong>
+              <button type="button" class="quiet" :disabled="busy" @click="screenshot = null">移除</button>
+            </div>
+            <p v-if="screenshot.errorCodes.length" role="status">
+              识别到故障码 <code v-for="code in screenshot.errorCodes" :key="code">{{ code }}</code>
+            </p>
+            <p v-else role="status">{{ screenshot.status === 'UNAVAILABLE' ? '本地识别暂不可用，请补充故障描述。' : '未识别到故障码，请补充故障描述。' }}</p>
+            <details v-if="screenshot.text">
+              <summary>查看识别文字</summary>
+              <p class="prose">{{ screenshot.text }}</p>
+            </details>
+          </section>
+          <button :disabled="busy || (!question && !screenshot?.errorCodes.length)">
+            {{ busy && !uploading ? '查找中…' : '开始排查' }}
+          </button>
         </form>
         <section v-if="reply" class="panel">
           <h2>{{ reply.mode === 'MODEL' ? '排查建议' : '知识库检索' }}</h2>

@@ -52,6 +52,22 @@ mvn -Dspring-boot.run.profiles=demo,ai,vector spring-boot:run
 
 真机联调可在演示数据库和专用集合中运行 `python3 scripts/smoke_wiki_vector.py`。脚本会提交并发布一版 VPN SOP，验证草稿期间索引未变、发布后同一向量点被更新，以及 AI 的答案和来源都使用新版。脚本可选 `ITXIA_SEMANTIC_QUERY` 验证额外的语义查询。
 
+### 截图 OCR 排障
+
+`ocr` profile 使用同机的 [RapidOCR](https://rapidai.github.io/RapidOCRDocs/main/en/install_usage/rapidocr/usage/) CPU 服务，支持 PNG / JPEG，最多 5 MB 和 1,000 万像素。Python 3.12 环境下启动本地服务。首次启动会下载并预热 OCR 模型权重。
+
+```bash
+python3 -m venv services/ocr/.venv
+services/ocr/.venv/bin/pip install -r services/ocr/requirements.txt
+services/ocr/.venv/bin/python services/ocr/server.py
+```
+
+用 `demo,ai,ocr` profile 启动后端，若也要启用混合检索则使用 `demo,ai,vector,ocr`。默认 OCR 端口为 8092，可通过 `ITXIA_OCR_URL` 改用其他本机端口。截图保存在 `uploads/screenshots`，可用 `ITXIA_ATTACHMENT_DIR` 指定本机目录。
+
+员工先在排障助手选择截图，页面会显示识别出的错误码和可展开的识别文字。提交排障时只需要截图 ID，也可补充故障现象。服务端检查截图是否属于当前用户。传给 Chat 模型的截图信息限于本地提取的错误码，截图和完整识别文字保留在本机。OCR 不可用或图片没有可识别错误码时，可补充文字继续排障。
+
+在演示库运行 `services/ocr/.venv/bin/python scripts/smoke_screenshot_ocr.py`，脚本生成仿真的软件安装报错截图，验证 `0x80070005` 能引用 `KB-SYS-001`。未启用 Chat 时可加 `--wiki-only` 验证本地 Wiki 查询路径。
+
 ### 前后端接口
 
 [OpenAPI 联调契约](docs/openapi.yaml)
@@ -63,14 +79,15 @@ mvn -Dspring-boot.run.profiles=demo,ai,vector spring-boot:run
 | `POST /api/auth/login` | `{username,password}` → `{accessToken,realName,role,expiresIn}` |
 | `GET /api/kb/articles?q=VPN` | 已发布词条列表 |
 | `GET /api/kb/articles/{code}` | 当前已发布正文和版本 |
-| `POST /api/ai/troubleshoot` | `{question}` → `{mode,answer,sources}` |
+| `POST /api/attachments/upload` | multipart 字段 `file` → `{attachmentId,status,text,errorCodes}` |
+| `POST /api/ai/troubleshoot` | `{question?,attachmentId?}` → `{mode,answer,sources}` |
 | `GET /api/kb/review` | 主管查询待审核草稿 |
 | `POST /api/kb/review/{code}/drafts` | 主管提交 `{contentMd}` 创建修订草稿 |
 | `POST /api/kb/review/{code}/drafts/{version}/decision` | 主管提交 `{publish,comment?}` 发布或驳回 |
 
 冒烟检查请使用可写的演示数据库，并在同一个已设置演示密码的环境运行 `python3 scripts/smoke.py`。开启模型后运行 `python3 scripts/smoke.py --model`。脚本会发布一个新的 VPN 词条版本。
 
-A/B 联调时在此版 DDL 上继续确认工单与台账接口。Redis 和 Qdrant 已纳入 Compose。工单状态机、SLA、OCR、多 Agent/HITL 和 MCP 是后续里程碑。
+A/B 联调时在此版 DDL 上继续确认工单与台账接口。Redis 和 Qdrant 已纳入 Compose。工单状态机、SLA、多 Agent/HITL 和 MCP 是后续里程碑。
 
 ---
 

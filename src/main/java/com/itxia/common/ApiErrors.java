@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 @RestControllerAdvice
 class ApiErrors {
@@ -17,7 +19,12 @@ class ApiErrors {
                 .body(Result.error("HTTP_" + error.getStatusCode().value(), error.getReason()));
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<Result<Void>> tooLarge() {
+        return ResponseEntity.status(413).body(Result.error("UPLOAD_TOO_LARGE", "截图不能超过 5 MB"));
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
             HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class})
     ResponseEntity<Result<Void>> invalid() {
         return ResponseEntity.badRequest().body(Result.error("INVALID_REQUEST", "请求参数无效"));

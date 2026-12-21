@@ -22,3 +22,8 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
     arg-name-based-constructor-auto-mapping: true
+---
+spring.servlet.multipart:
+  max-file-size: 5MB
+  max-request-size: 6MB
+itxia.attachments.directory: ${ITXIA_ATTACHMENT_DIR:uploads/screenshots}

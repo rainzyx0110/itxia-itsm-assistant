@@ -31,3 +31,8 @@ application-secret.yml
 uploads/
 data/
 logs/
+
+# Python OCR service
+.venv/
+__pycache__/
+*.pyc

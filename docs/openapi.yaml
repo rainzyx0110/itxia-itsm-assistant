@@ -144,6 +144,44 @@ paths:
               schema: {$ref: '#/components/schemas/Result'}
         '403': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
+  /api/attachments/upload:
+    post:
+      operationId: uploadScreenshot
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PNG 或 JPEG，最多 5 MB 和 1000 万像素
+      responses:
+        '200':
+          description: 已保存截图及 OCR 结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - properties:
+                      data:
+                        type: object
+                        required: [attachmentId, status, text, errorCodes]
+                        properties:
+                          attachmentId: {type: integer, format: int64}
+                          status: {enum: [RECOGNIZED, NO_TEXT, UNAVAILABLE]}
+                          text: {type: string}
+                          errorCodes:
+                            type: array
+                            maxItems: 5
+                            items: {type: string}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '413': {$ref: '#/components/responses/Error'}
   /api/ai/troubleshoot:
     post:
       operationId: troubleshoot
@@ -153,9 +191,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [question]
+              description: 提供故障描述或一张含故障码的本人截图。
+              anyOf:
+                - required: [question]
+                - required: [attachmentId]
               properties:
                 question: {type: string, maxLength: 200}
+                attachmentId: {type: integer, format: int64, minimum: 1}
       responses:
         '200':
           description: 模型排障或 Wiki 检索结果
@@ -175,6 +217,7 @@ paths:
                             type: array
                             items: {$ref: '#/components/schemas/Article'}
         '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}
