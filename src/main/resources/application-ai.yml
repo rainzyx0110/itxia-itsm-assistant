@@ -1,0 +1,11 @@
+spring:
+  ai:
+    chat.client.enabled: true
+    model.chat: openai
+    openai:
+      base-url: ${MODEL_BASE_URL}
+      api-key: ${MODEL_API_KEY}
+      chat:
+        timeout: 12s
+        options.model: ${MODEL_NAME}
+    retry.max-attempts: 1

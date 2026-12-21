@@ -5,7 +5,57 @@
 
 ---
 
-## 核心亮点
+## 当前可运行版本
+
+公共底座包括 Compose、15 张表的 Flyway V1、参考数据、JWT/RBAC、统一响应和 Vue 门户。成员 B 第一段实现了已发布 Wiki 全文检索、修订草稿、主管审核发布，以及调用两个只读 Wiki 工具的单轮排障助手。没有配置模型时，门户直接返回 MySQL 检索结果。
+
+### 本地启动
+
+需要 Java 21、Maven 3.9、Docker Compose、Node 22.12+（或兼容 Vite 7 的更高版本）。
+
+```bash
+docker compose up -d --wait
+export ITXIA_JWT_SECRET="$(openssl rand -hex 32)"
+read -rs 'ITXIA_DEMO_PASSWORD?设置演示密码（至少 12 字符）: '
+export ITXIA_DEMO_PASSWORD
+mvn -Dspring-boot.run.profiles=demo spring-boot:run
+```
+
+上面的密码输入命令使用 zsh。首次启动 `demo` profile 在数据库内创建 `employee`、`engineer`、`supervisor` 三个本地演示账号，初始密码使用环境变量。已创建账号的密码由数据库持久化。请在另一个终端启动门户。
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+打开 Vite 输出的本地地址。员工可在「排障助手」输入 `VPN`，或在「自助知识库」打开 `KB-NET-001`。切换主管账号，在词条页提交修订，在审核台比较内容并发布。员工刷新词条后即可看到新版本。
+
+启用真实模型时，在运行命令前通过环境注入 `MODEL_BASE_URL`（OpenAI 兼容 API 根地址，通常包含 `/v1`）、`MODEL_NAME` 和 `MODEL_API_KEY`，将 profile 改成 `demo,ai`。仅使用仿真故障和 SOP 做外部模型联调。
+
+### 前后端接口
+
+[OpenAPI 联调契约](docs/openapi.yaml)
+
+业务响应为 `{code, message, data}`，成功时 `code=OK`。登录后发送 `Authorization: Bearer <accessToken>`。JWT 的 `sub` 为用户 ID，`role` 为单角色，服务端负责授权。
+
+| 方法与路径 | 请求或说明 |
+| --- | --- |
+| `POST /api/auth/login` | `{username,password}` → `{accessToken,realName,role,expiresIn}` |
+| `GET /api/kb/articles?q=VPN` | 已发布词条列表 |
+| `GET /api/kb/articles/{code}` | 当前已发布正文和版本 |
+| `POST /api/ai/troubleshoot` | `{question}` → `{mode,answer,sources}` |
+| `GET /api/kb/review` | 主管查询待审核草稿 |
+| `POST /api/kb/review/{code}/drafts` | 主管提交 `{contentMd}` 创建修订草稿 |
+| `POST /api/kb/review/{code}/drafts/{version}/decision` | 主管提交 `{publish,comment?}` 发布或驳回 |
+
+冒烟检查请使用可写的演示数据库，并在同一个已设置演示密码的环境运行 `python3 scripts/smoke.py`。开启模型后运行 `python3 scripts/smoke.py --model`。脚本会发布一个新的 VPN 词条版本。
+
+A/B 联调时在此版 DDL 上继续确认工单与台账接口。Redis 和 Qdrant 已纳入 Compose。工单状态机、SLA、向量同步、OCR、多 Agent/HITL 和 MCP 是后续里程碑。
+
+---
+
+## 设计目标
 
 - **多智能体协同与工具治理（Spring AI 2.0）**：`RouterAgent` 意图路由 + `TroubleshootAgent`（排障专家）+ `TicketOpsAgent`（工单专员），配合 `ConversationSlot` 实现“排障无效一键带现场信息与截图转报修”；写操作（提单/催单/评价）全部执行 **Human-in-the-Loop（HITL）确认卡片 + 幂等防重**；全链路基于 Spring AI 2.0 Advisor 实现轮次控制、防注入护栏与审计落库。
 - **Spring AI 2.0 MCP Server（Streamable HTTP）**：通过 `@McpTool` / `@McpResource` 标准化暴露 6 大运维能力与知识库索引资源，支持外部 MCP 客户端（Cursor / Claude Desktop / MCP Inspector）接入演示并纳入统一审计。

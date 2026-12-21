@@ -1,0 +1,224 @@
+openapi: 3.1.0
+info:
+  title: IT侠联调接口
+  version: 0.1.0
+servers:
+  - url: http://localhost:8080
+security:
+  - bearer: []
+paths:
+  /api/auth/login:
+    post:
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string, maxLength: 64}
+                password: {type: string, maxLength: 72}
+      responses:
+        '200':
+          description: 登录结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - properties:
+                      data:
+                        type: object
+                        required: [accessToken, realName, role, expiresIn]
+                        properties:
+                          accessToken: {type: string}
+                          realName: {type: string}
+                          role: {enum: [EMPLOYEE, ENGINEER, SUPERVISOR]}
+                          expiresIn: {type: integer, description: 有效秒数}
+        '401': {$ref: '#/components/responses/Error'}
+  /api/kb/articles:
+    get:
+      operationId: listArticles
+      parameters:
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 200, default: ''}
+      responses:
+        '200':
+          description: 已发布词条
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - properties:
+                      data:
+                        type: array
+                        items: {$ref: '#/components/schemas/ArticleSummary'}
+        '401': {$ref: '#/components/responses/Error'}
+  /api/kb/articles/{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+    get:
+      operationId: readArticle
+      responses:
+        '200':
+          description: 当前已发布版本
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - properties:
+                      data: {$ref: '#/components/schemas/Article'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/kb/review:
+    get:
+      operationId: listPendingDrafts
+      responses:
+        '200':
+          description: 待审核草稿
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - properties:
+                      data:
+                        type: array
+                        items: {$ref: '#/components/schemas/Draft'}
+        '403': {$ref: '#/components/responses/Error'}
+  /api/kb/review/{code}/drafts:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+    post:
+      operationId: submitDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contentMd]
+              properties:
+                contentMd: {type: string, maxLength: 12000}
+      responses:
+        '200':
+          description: 已创建待审核草稿
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - properties:
+                      data: {$ref: '#/components/schemas/Draft'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/kb/review/{code}/drafts/{version}/decision:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+      - in: path
+        name: version
+        required: true
+        schema: {type: integer}
+    post:
+      operationId: decideDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [publish]
+              properties:
+                publish: {type: boolean}
+                comment: {type: string, maxLength: 500}
+      responses:
+        '200':
+          description: 审核结果已保存
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/ai/troubleshoot:
+    post:
+      operationId: troubleshoot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: 模型排障或 Wiki 检索结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - properties:
+                      data:
+                        type: object
+                        required: [mode, answer, sources]
+                        properties:
+                          mode: {enum: [MODEL, WIKI]}
+                          answer: {type: string}
+                          sources:
+                            type: array
+                            items: {$ref: '#/components/schemas/Article'}
+        '400': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Code:
+      name: code
+      in: path
+      required: true
+      schema: {type: string}
+  responses:
+    Error:
+      description: 请求失败
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Result'}
+  schemas:
+    Result:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        data: {}
+    ArticleSummary:
+      type: object
+      required: [articleCode, title, category, symptomSummary, currentVersion]
+      properties:
+        articleCode: {type: string}
+        title: {type: string}
+        category: {type: string}
+        symptomSummary: {type: string}
+        currentVersion: {type: integer}
+    Article:
+      allOf:
+        - $ref: '#/components/schemas/ArticleSummary'
+        - required: [contentMd]
+          properties:
+            contentMd: {type: string}
+    Draft:
+      type: object
+      required: [articleCode, title, versionNo, publishedContent, draftContent]
+      properties:
+        articleCode: {type: string}
+        title: {type: string}
+        versionNo: {type: integer}
+        publishedContent: {type: string}
+        draftContent: {type: string}

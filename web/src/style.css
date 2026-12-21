@@ -1,0 +1,35 @@
+:root { font: 16px/1.55 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #172c2c; background: #f2f6f4; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { display: flex; justify-content: space-between; align-items: center; min-height: 66px; padding: 12px clamp(18px, 5vw, 70px); background: #103c39; color: #f5fbf8; }
+header span { margin-left: 12px; font-weight: 400; color: #bde0d7; }
+.account, .actions, .search { display: flex; align-items: center; gap: 12px; }
+.layout { max-width: 1200px; margin: auto; padding: 28px; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 28px; }
+nav { display: flex; flex-direction: column; gap: 6px; align-self: start; }
+nav button { color: #103c39; background: transparent; text-align: left; }
+nav button[aria-current] { background: #d8eae4; }
+.login { max-width: 440px; margin: 70px auto; padding: 16px; }
+.panel, .results { border: 1px solid #d6e3de; background: #fff; border-radius: 12px; padding: 22px; margin: 16px 0; }
+h1, h2, h3 { line-height: 1.25; margin: 0 0 16px; }
+h1 { font-size: 30px; } h2 { font-size: 20px; } h3 { font-size: 15px; }
+label { display: grid; gap: 6px; margin-bottom: 16px; }
+input, textarea, button { font: inherit; border-radius: 7px; }
+input, textarea { width: 100%; border: 1px solid #9cb5ae; background: #fff; padding: 9px 11px; }
+textarea { resize: vertical; }
+button { border: 0; background: #146055; color: #fff; cursor: pointer; padding: 8px 14px; white-space: nowrap; }
+button:disabled { opacity: .55; cursor: default; }
+button.quiet { color: #104d44; background: #e4f1ed; }
+.results { list-style: none; }
+.results li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+details { border-top: 1px solid #d6e3de; padding: 10px 0; }
+summary { cursor: pointer; color: #104d44; }
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.compare section { background: #f2f6f4; border-radius: 8px; padding: 12px; }
+.error { color: #a82923; } .success { color: #12604b; }
+@media (max-width: 680px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 16px; }
+  nav { flex-direction: row; flex-wrap: wrap; }
+  header span { display: none; }
+  .compare { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,24 @@
+spring:
+  application.name: itxia
+  threads.virtual.enabled: true
+  datasource:
+    url: ${ITXIA_DB_URL:jdbc:mysql://127.0.0.1:3306/itxia?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
+    username: ${ITXIA_DB_USER:itxia}
+    password: ${ITXIA_DB_PASSWORD:itxia-local-db}
+  ai:
+    chat.client.enabled: false
+    model:
+      chat: none
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+itxia:
+  jwt-secret: ${ITXIA_JWT_SECRET:}
+  demo-password: ${ITXIA_DEMO_PASSWORD:}
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
