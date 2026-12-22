@@ -15,12 +15,20 @@ class DemoUsers {
     @Bean
     @Order(1)
     ApplicationRunner seedUsers(JdbcClient jdbc, BCryptPasswordEncoder passwords,
-                                @Value("${itxia.demo-password}") String password) {
+                                @Value("${itxia.demo-password}") String password,
+                                @Value("${itxia.demo-admin-username:qianyu}") String adminUsername,
+                                @Value("${itxia.demo-admin-password:123456}") String adminPassword) {
         return args -> {
             if (password.length() < 12 || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
                 throw new IllegalStateException("请设置 ITXIA_DEMO_PASSWORD，至少 12 字符且最多 72 字节");
             }
             String hash = passwords.encode(password);
+            if (adminUsername.isBlank() || adminUsername.length() > 32 || adminPassword.isEmpty()
+                    || adminPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+                throw new IllegalStateException("请检查 ITXIA_DEMO_ADMIN_USERNAME / ITXIA_DEMO_ADMIN_PASSWORD");
+            }
+            insert(jdbc, adminUsername, "系统管理员", "SUPERVISOR", "IT", passwords.encode(adminPassword),
+                    "ONLINE", 0, "[]");
             insert(jdbc, "employee", "林晓", "EMPLOYEE", "FIN", hash, "OFFLINE", 0, "[]");
             insert(jdbc, "employee2", "赵敏", "EMPLOYEE", "OPS", hash, "OFFLINE", 0, "[]");
             insert(jdbc, "engineer", "陈工", "ENGINEER", "IT", hash, "ONLINE", 5,

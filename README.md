@@ -66,6 +66,7 @@ npm run dev
 | `engineer2` | 李工 | 运维工程师 | 硬件 / 打印技能组 |
 | `engineer3` | 周工 | 运维工程师 | 软件 / 账号 / 安全 / 网络技能组 |
 | `supervisor` | 王经理 | 运维主管 | 全部工单、SLA 看板、知识审核、审计与配置 |
+| `qianyu` | 系统管理员 | 运维主管 | 本机演示默认管理员；默认密码 `123456`，可用 `ITXIA_DEMO_ADMIN_USERNAME` / `ITXIA_DEMO_ADMIN_PASSWORD` 覆盖 |
 
 登录页会读取 `/api/auth/demo-accounts` 展示「一键切换演示账号」面板；该免密入口只在 `demo` profile 下注册并受 `itxia.demo-login-enabled` 控制，正式部署不要启用 `demo` profile。
 
