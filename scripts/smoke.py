@@ -11,14 +11,15 @@ PASSWORD = os.environ["ITXIA_DEMO_PASSWORD"]
 CODE = "KB-NET-001"
 
 
-def call(path, *, token=None, body=None, expected=200):
+def call(path, *, token=None, body=None, expected=200, method=None):
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if body is not None:
         headers["Content-Type"] = "application/json"
+    resolved_method = method or ("POST" if body is not None else "GET")
     request = Request(
-        BASE + path, headers=headers,
+        BASE + path, headers=headers, method=resolved_method,
         data=None if body is None else json.dumps(body).encode(),
     )
     try:

@@ -32,8 +32,10 @@ paths:
                   - properties:
                       data:
                         type: object
-                        required: [accessToken, realName, role, expiresIn]
+                        required: [userId, username, accessToken, realName, role, expiresIn]
                         properties:
+                          userId: {type: integer, format: int64}
+                          username: {type: string}
                           accessToken: {type: string}
                           realName: {type: string}
                           role: {enum: [EMPLOYEE, ENGINEER, SUPERVISOR]}
@@ -46,6 +48,9 @@ paths:
         - name: q
           in: query
           schema: {type: string, maxLength: 200, default: ''}
+        - name: category
+          in: query
+          schema: {type: string, default: ''}
       responses:
         '200':
           description: 已发布词条，启用向量检索时融合全文与语义结果
@@ -59,6 +64,26 @@ paths:
                         type: array
                         items: {$ref: '#/components/schemas/ArticleSummary'}
         '401': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createArticle
+      description: 主管新建 SOP 词条，保存为 PENDING_REVIEW 草稿，审核发布后才对外检索。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, category, symptomSummary, contentMd]
+              properties:
+                articleCode: {type: string, maxLength: 40}
+                title: {type: string, maxLength: 160}
+                category: {type: string}
+                symptomSummary: {type: string, maxLength: 2000}
+                contentMd: {type: string, maxLength: 12000}
+      responses:
+        '200': {description: 新词条已进入审核队列}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /api/kb/articles/{code}:
     parameters:
       - $ref: '#/components/parameters/Code'
@@ -224,6 +249,30 @@ paths:
       responses:
         '200':
           description: 员工查看本人设备，主管查看设备台账
+    post:
+      operationId: createAsset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assetNo, category, deptId, status]
+              properties:
+                assetNo: {type: string, maxLength: 40}
+                category: {type: string, maxLength: 40}
+                brand: {type: string, maxLength: 80}
+                model: {type: string, maxLength: 120}
+                sn: {type: string, maxLength: 80}
+                ownerUserId: {type: integer, format: int64}
+                deptId: {type: integer, format: int64}
+                location: {type: string, maxLength: 160}
+                purchaseDate: {type: string, format: date}
+                warrantyExpireDate: {type: string, format: date}
+                status: {enum: [IN_USE, REPAIRING, IDLE, SCRAPPED]}
+      responses:
+        '200': {description: 主管登记新设备}
+        '403': {$ref: '#/components/responses/Error'}
   /api/tickets:
     get:
       operationId: listTickets
@@ -294,12 +343,430 @@ paths:
           description: 报修员工验收关闭
         '403': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
+  /api/me:
+    get:
+      operationId: currentProfile
+      responses:
+        '200': {description: 当前账号、部门与技能标签}
+  /api/users:
+    get:
+      operationId: listUsers
+      parameters:
+        - name: role
+          in: query
+          schema: {type: string, default: ''}
+      responses:
+        '200': {description: 主管查看账号列表}
+        '403': {$ref: '#/components/responses/Error'}
+  /api/engineers:
+    get:
+      operationId: listEngineers
+      responses:
+        '200': {description: 工程师目录与在手负载}
+  /api/departments:
+    get:
+      operationId: listDepartments
+      responses:
+        '200': {description: 部门列表}
+  /api/tickets/{no}:
+    parameters:
+      - name: no
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      operationId: readTicket
+      responses:
+        '200': {description: 工单详情：SLA、时间线、AI 摘要、评价与附件}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/tickets/{no}/start:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: startTicket
+      responses:
+        '200': {description: 已派单工程师开始处理并锁定响应 SLA}
+  /api/tickets/{no}/waiting:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: waitForUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties: {content: {type: string, maxLength: 4000}}
+      responses:
+        '200': {description: 工单挂起待补充，解决 SLA 暂停}
+  /api/tickets/{no}/reply:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: replyTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties: {content: {type: string, maxLength: 4000}}
+      responses:
+        '200': {description: 员工补充信息，待补充工单自动恢复并顺延 SLA}
+  /api/tickets/{no}/resume:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: resumeTicket
+      responses:
+        '200': {description: 工程师恢复处理并顺延 SLA}
+  /api/tickets/{no}/transfer:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: transferTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                engineerId: {type: [integer, 'null'], minimum: 1}
+                reason: {type: string, maxLength: 1000}
+      responses:
+        '200': {description: 转派给其他工程师，engineerId 为空时退回抢单池}
+  /api/tickets/{no}/assign:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: assignTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [engineerId]
+              properties: {engineerId: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: 主管指派或改派工程师}
+  /api/tickets/{no}/reopen:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: reopenTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties: {content: {type: string, maxLength: 1000}}
+      responses:
+        '200': {description: 员工重新打开待验收工单；作废未审核 KCS 草稿}
+  /api/tickets/{no}/review:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: reviewTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [overallScore, speedScore, qualityScore]
+              properties:
+                overallScore: {type: integer, minimum: 1, maximum: 5}
+                speedScore: {type: integer, minimum: 1, maximum: 5}
+                qualityScore: {type: integer, minimum: 1, maximum: 5}
+                tags: {type: array, maxItems: 6, items: {type: string}}
+                comment: {type: string, maxLength: 1000}
+      responses:
+        '200': {description: 评价提交后工单自动关闭}
+  /api/tickets/{no}/urge:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: urgeTicket
+      responses:
+        '200':
+          description: 催单结果；30 分钟冷却，累计 2 次升级主管
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '429': {$ref: '#/components/responses/Error'}
+  /api/tickets/{no}/cancel:
+    parameters: [{$ref: '#/components/parameters/TicketNo'}]
+    post:
+      operationId: cancelTicket
+      responses:
+        '200': {description: 员工取消尚未开始处理的工单}
+  /api/dashboard:
+    get:
+      operationId: dashboard
+      responses:
+        '200': {description: 主管 SLA 与效能大屏聚合数据}
+        '403': {$ref: '#/components/responses/Error'}
+  /api/dashboard/workload:
+    get:
+      operationId: dispatchWorkload
+      responses:
+        '200': {description: 工程师负载与待派单队列}
+  /api/assets/all:
+    get:
+      operationId: listAllAssets
+      responses:
+        '200': {description: 主管查看全部设备}
+  /api/assets/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+    get:
+      operationId: getAsset
+      responses:
+        '200': {description: 设备详情}
+    put:
+      operationId: updateAsset
+      responses:
+        '200': {description: 主管更新设备}
+    delete:
+      operationId: deleteAsset
+      responses:
+        '200': {description: 主管删除无未结工单的设备}
+  /api/assets/{id}/tickets:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+    get:
+      operationId: assetTicketHistory
+      responses:
+        '200': {description: 设备历史报修}
+  /api/assets/import:
+    post:
+      operationId: importAssets
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties: {file: {type: string, format: binary}}
+      responses:
+        '200': {description: CSV 导入结果}
+  /api/sla/policies:
+    get:
+      operationId: listSlaPolicies
+      responses:
+        '200': {description: P1–P4 SLA 策略}
+  /api/sla/policies/{priority}:
+    parameters:
+      - {name: priority, in: path, required: true, schema: {enum: [P1, P2, P3, P4]}}
+    put:
+      operationId: updateSlaPolicy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [responseMinutes, resolveMinutes, warningThresholdPct, enabled]
+              properties:
+                responseMinutes: {type: integer}
+                resolveMinutes: {type: integer}
+                warningThresholdPct: {type: integer}
+                enabled: {type: boolean}
+      responses:
+        '200': {description: 策略已保存}
+  /api/settings:
+    get:
+      operationId: getSettings
+      responses:
+        '200': {description: 自动派单与 KCS 开关}
+  /api/settings/auto-assign:
+    put:
+      operationId: toggleAutoAssign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+      responses:
+        '200': {description: 自动派单开关}
+  /api/settings/kcs-auto-draft:
+    put:
+      operationId: toggleKcsAutoDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+      responses:
+        '200': {description: KCS 自动起草开关}
+  /api/notifications:
+    get:
+      operationId: listNotifications
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, default: 30}}
+      responses:
+        '200': {description: 未读数量与通知列表}
+  /api/notifications/{id}/read:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+    post:
+      operationId: readNotification
+      responses:
+        '200': {description: 标记已读}
+  /api/notifications/read-all:
+    post:
+      operationId: readAllNotifications
+      responses:
+        '200': {description: 全部标记已读}
+  /api/notifications/stream:
+    get:
+      operationId: notificationStream
+      responses:
+        '200': {description: SSE 通知流}
+  /api/ai/chat:
+    post:
+      operationId: agentChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: {type: string, maxLength: 2000}
+                attachmentId: {type: integer, format: int64}
+                attachmentIds: {type: array, maxItems: 3, items: {type: integer, format: int64}}
+                conversationId: {type: string, maxLength: 36}
+      responses:
+        '200': {description: Agent 路由、回答、引用、工具调用与 HITL 确认卡片}
+  /api/ai/chat/stream:
+    post:
+      operationId: agentChatStream
+      responses:
+        '200': {description: text/event-stream：routing、tool_call、token、action_card、done}
+  /api/ai/actions/{token}/confirm:
+    parameters:
+      - {name: token, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: confirmAction
+      responses:
+        '200': {description: 原子消费确认令牌并执行领域操作}
+        '409': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+  /api/ai/actions/{token}/cancel:
+    parameters:
+      - {name: token, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: cancelAction
+      responses:
+        '200': {description: 取消尚未执行的确认卡片}
+  /api/ai/conversations:
+    get:
+      operationId: listConversations
+      responses:
+        '200': {description: 当前用户历史会话}
+  /api/ai/conversations/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: readConversation
+      responses:
+        '200': {description: 会话、消息与上下文槽位}
+    delete:
+      operationId: deleteConversation
+      responses:
+        '200': {description: 逻辑删除会话}
+  /api/ai/conversations/{id}/outcome:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: markConversationOutcome
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [outcome], properties: {outcome: {enum: [SELF_RESOLVED, TICKET_CREATED]}}}
+      responses:
+        '200': {description: 标记自助排障结果}
+  /api/kb/articles/{code}/feedback:
+    parameters: [{$ref: '#/components/parameters/Code'}]
+    post:
+      operationId: articleFeedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [helpful], properties: {helpful: {type: boolean}}}
+      responses:
+        '200': {description: 词条有用率反馈}
+  /api/kb/admin/articles:
+    get:
+      operationId: adminArticles
+      responses:
+        '200': {description: 主管查看全部词条状态与版本}
+  /api/audit/logs:
+    get:
+      operationId: auditLogs
+      parameters:
+        - {name: channel, in: query, schema: {type: string}}
+        - {name: agentType, in: query, schema: {type: string}}
+        - {name: tool, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, default: 100}}
+      responses:
+        '200': {description: AI 工具调用审计}
+  /api/mcp-tokens:
+    get:
+      operationId: listMcpTokens
+      responses:
+        '200': {description: 已签发 MCP 令牌}
+    post:
+      operationId: issueMcpToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, label, expiresInDays]
+              properties:
+                userId: {type: integer, format: int64}
+                label: {type: string, maxLength: 100}
+                expiresInDays: {type: integer, minimum: 1, maximum: 365}
+      responses:
+        '200': {description: 新令牌明文仅本次返回}
+  /api/mcp-tokens/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+    delete:
+      operationId: revokeMcpToken
+      responses:
+        '200': {description: 吊销令牌}
+  /api/mcp-tokens/config:
+    get:
+      operationId: mcpConfig
+      responses:
+        '200': {description: MCP 客户端连接配置片段}
+  /mcp:
+    post:
+      operationId: mcpStreamableHttp
+      security:
+        - mcpBearer: []
+      description: MCP Streamable HTTP 端点，支持 initialize、tools/list、tools/call 与 resources/read。
+      responses:
+        '200': {description: JSON 或 text/event-stream MCP 响应}
+
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+    mcpBearer: {type: http, scheme: bearer, description: MCP 接入令牌（itx_mcp_...），绑定员工账号}
   parameters:
     Code:
       name: code
+      in: path
+      required: true
+      schema: {type: string}
+    TicketNo:
+      name: no
       in: path
       required: true
       schema: {type: string}

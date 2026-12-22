@@ -1,1 +1,3 @@
 server.address: 127.0.0.1
+itxia:
+  demo-login-enabled: true

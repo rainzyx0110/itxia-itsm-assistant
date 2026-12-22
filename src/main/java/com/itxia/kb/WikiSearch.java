@@ -3,6 +3,7 @@ package com.itxia.kb;
 import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 @Mapper
@@ -10,14 +11,20 @@ public interface WikiSearch {
     @Select("""
             SELECT article_code, title, category, symptom_summary, current_version
             FROM kb_article WHERE status = 'PUBLISHED' AND deleted = FALSE
+              AND (#{category} = '' OR category = #{category})
               AND (#{query} = '' OR MATCH(title, symptom_summary, content_md) AGAINST (#{query} IN NATURAL LANGUAGE MODE)
-                   OR LOCATE(#{query}, article_code) > 0 OR LOCATE(#{query}, title) > 0)
+                   OR LOCATE(#{query}, article_code) > 0 OR LOCATE(#{query}, title) > 0
+                   OR LOCATE(#{query}, symptom_summary) > 0)
             ORDER BY (article_code = #{query}) DESC,
                      MATCH(title, symptom_summary, content_md) AGAINST (#{query} IN NATURAL LANGUAGE MODE) DESC,
                      article_code
-            LIMIT 10
+            LIMIT 50
             """)
-    List<ArticleSummary> search(String query);
+    List<ArticleSummary> search(@Param("query") String query, @Param("category") String category);
+
+    default List<ArticleSummary> search(String query) {
+        return search(query, "");
+    }
 
     @Select("""
             SELECT article_code, title, category, symptom_summary, current_version, content_md
@@ -38,9 +45,19 @@ public interface WikiSearch {
             """)
     Optional<IndexableArticle> lockForIndex(long articleId);
 
+    @Select("""
+            SELECT id, article_code, title, category, symptom_summary, current_version, content_md,
+                   device_models_json, related_codes_json, source_ticket_id, hit_count, resolved_count
+            FROM kb_article WHERE article_code = #{code} AND deleted = FALSE
+            """)
+    Optional<ArticleAdmin> adminRead(String code);
+
     record IndexableArticle(long id, String articleCode, int currentVersion) {}
 
     record ArticleSummary(String articleCode, String title, String category, String symptomSummary, int currentVersion) {}
     record Article(String articleCode, String title, String category, String symptomSummary, int currentVersion,
                    String contentMd) {}
+    record ArticleAdmin(long id, String articleCode, String title, String category, String symptomSummary,
+                        int currentVersion, String contentMd, String deviceModelsJson, String relatedCodesJson,
+                        Long sourceTicketId, int hitCount, int resolvedCount) {}
 }

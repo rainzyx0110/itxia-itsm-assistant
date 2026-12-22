@@ -1,0 +1,55 @@
+INSERT INTO kb_article
+    (article_code, title, category, symptom_summary, content_md, device_models_json, related_codes_json,
+     status, current_version, source_type)
+VALUES
+    ('KB-NET-003', '公司内网 DNS 解析失败', 'NETWORK',
+     '能连接办公网络但打不开内网域名，提示服务器 DNS 地址找不到或页面无法访问。',
+     '1. 先确认同一网络下手机或其他同事电脑能否访问同一内网地址，排除整层网络故障。\n2. 打开命令提示符执行 `ipconfig /all`，确认 DNS 服务器为资产卡片中登记的办公 DNS。\n3. 执行 `ipconfig /flushdns` 清理缓存后重试；不要自行修改为公司外部公共 DNS。\n4. 仍失败时记录无法访问的域名、时间和当前网络（有线/无线）并提交工单。',
+     JSON_ARRAY('ThinkPad T14', 'Latitude 5440'), JSON_ARRAY('KB-NET-001'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-NET-004', '邮箱客户端无法发送邮件', 'SOFTWARE',
+     'Outlook 或企业邮箱客户端可以收信但发件箱报错，或提示连接服务器超时。',
+     '1. 确认网页邮箱能正常收发，以区分账号问题与客户端配置问题。\n2. 检查系统日期和时间是否准确，错误的系统时间会导致加密连接失败。\n3. 完全退出客户端后重新打开，清理发件箱中超过 48 小时的大附件。\n4. 若网页端也失败，记录退信内容或错误码并提交工单，联系人：邮件管理员。',
+     JSON_ARRAY('Microsoft 365'), JSON_ARRAY('KB-ACCT-001'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-NET-005', '有线网络频繁掉线', 'NETWORK',
+     '网线连接正常但网络每分钟断开，视频会议卡顿或图标出现感叹号。',
+     '1. 更换墙上网口和网线，优先使用办公位标签为“数据”的端口。\n2. 打开设备管理器查看网卡是否有黄色感叹号，禁用后重新启用网卡。\n3. 不要安装来源不明的“网络加速器”或修改静态 IP。\n4. 若多个同事同一区域同时掉线，请立即报修并注明工位号。',
+     JSON_ARRAY('ThinkPad T14', 'Latitude 5440', 'HP EliteBook 840'), JSON_ARRAY('KB-NET-003'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-SOFT-001', 'Office 提示产品未激活', 'SOFTWARE',
+     '打开 Word、Excel 提示“产品未激活”或“此账号没有此产品许可证”。',
+     '1. 确认登录的是公司分配的企业账号，而不是个人微软账号。\n2. 关闭所有 Office 应用，从企业软件中心重新运行“Office 激活修复”。\n3. 打开任一 Office 应用，在“文件—账户”中确认许可证状态。\n4. 仍提示未激活时，在工单中附上 Office 版本号和许可证页面截图。',
+     JSON_ARRAY('Microsoft 365'), JSON_ARRAY('KB-SOFT-002'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-SOFT-002', 'Teams 无法登录或一直转圈', 'SOFTWARE',
+     'Microsoft Teams 卡在登录界面、白屏或提示缓存损坏。',
+     '1. 确认网页版 Teams 是否可以登录，判断是否为客户端缓存问题。\n2. 完全退出 Teams（包括系统托盘图标），删除 `%appdata%\\Microsoft\\Teams` 下的缓存目录。\n3. 检查系统时间并确认 VPN 未强制接管企业认证域名。\n4. 重新安装企业软件中心提供的 Teams 版本；仍失败请附上登录错误码报修。',
+     JSON_ARRAY('Microsoft 365'), JSON_ARRAY('KB-NET-001', 'KB-ACCT-002'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-SOFT-003', '浏览器提示证书错误或主页被篡改', 'SOFTWARE',
+     '浏览器访问任何网站都提示证书不受信任，或主页被改为陌生网址。',
+     '1. 不要继续访问提示证书错误的站点，也不要点击“继续前往”。\n2. 检查系统日期是否正确，并在浏览器扩展页面禁用来源不明的代理/主页扩展。\n3. 从系统设置中重置浏览器代理为“自动检测设置”，清除最近安装的未知根证书。\n4. 将异常浏览器扩展名称和截图提交给安全运维排查，必要时断网。',
+     JSON_ARRAY('Google Chrome', 'Microsoft Edge'), JSON_ARRAY('KB-NET-002'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-HW-001', '笔记本无法开机或电池不充电', 'HARDWARE',
+     '按下电源键无反应、指示灯不亮，或插电后显示“已接通电源，未充电”。',
+     '1. 使用原装电源适配器，更换已知正常的插座和电源线。\n2. 长按电源键 15 秒释放静电，再正常开机；不要自行拆机。\n3. 开机后检查系统电池健康状态，确认是否处于高温保护环境。\n4. 若无法开机或电池鼓包，请立即停止使用并提交硬件报修，附资产编号和指示灯状态。',
+     JSON_ARRAY('ThinkPad T14', 'Latitude 5440', 'HP EliteBook 840'), JSON_ARRAY('KB-HW-002'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-HW-002', '显示器无信号', 'HARDWARE',
+     '外接显示器黑屏并提示“无 HDMI 信号”或“输入信号超出范围”。',
+     '1. 检查显示器输入源是否切换到 HDMI/DP 对应的接口。\n2. 重新插拔主机端和显示器端视频线，优先使用显示器自带线材。\n3. 按 `Win + P` 选择“复制”或“扩展”，观察是否能识别第二显示器。\n4. 将显示器接到另一台电脑验证；若仍无信号，记录显示器资产标签报修。',
+     JSON_ARRAY('Dell U2723QE', 'ThinkVision T27'), JSON_ARRAY('KB-HW-001'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-ACCT-001', '域账号密码过期或被锁定', 'ACCOUNT',
+     '登录 Windows 提示密码已过期、账号被锁定，或无法访问共享盘。',
+     '1. 在登录界面按提示修改密码，新密码至少 12 位并包含大小写字母、数字和符号。\n2. 若提示账号锁定，请等待 15 分钟或联系服务台解锁，不要反复尝试。\n3. 修改密码后，手机和旧电脑上的邮箱客户端可能持续尝试旧密码导致再次锁定，请同步更新。\n4. 无法自助修改时提交工单，注明工号、工位和报错截图，不要通过聊天工具发送密码。',
+     JSON_ARRAY('Windows 11', 'macOS'), JSON_ARRAY('KB-ACCT-002'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-ACCT-002', 'MFA 验证码不通过', 'ACCOUNT',
+     '输入正确的验证码仍提示验证失败、验证器时间不同步或收不到推送。',
+     '1. 确认手机时间设置为“自动设置”，并重新打开验证器应用。\n2. 在原验证器中删除旧条目后，用新生成的二维码重新绑定；不要在第三方网站输入验证码。\n3. 若手机丢失或无法扫码，请准备好工牌通过服务台人工核验身份后重置。\n4. 同一账号连续失败 5 次会触发风控，请停止重试并提交工单。',
+     JSON_ARRAY('Microsoft Authenticator', '企业通行证'), JSON_ARRAY('KB-ACCT-001'), 'PUBLISHED', 1, 'SEED'),
+    ('KB-PRINT-002', '打印任务卡在队列里', 'PRINT',
+     '文档显示“正在打印”但打印机无动作，或多个任务积压无法删除。',
+     '1. 在打印机面板确认没有卡纸、缺纸或红色故障灯。\n2. 打开“服务”中的 Print Spooler，清除该用户卡住的任务后重新启动服务。\n3. 删除旧打印机并重新添加企业打印服务器上的对应队列，不要手动填写 IP。\n4. 若其他同事也无法打印，请记录打印机编号和楼层，提交工单并选择“打印外设”分类。',
+     JSON_ARRAY('HP LaserJet M479', 'Canon iR-ADV'), JSON_ARRAY('KB-PRINT-001'), 'PUBLISHED', 1, 'SEED');
+
+INSERT INTO kb_article_version (article_id, version_no, content_md, review_status)
+SELECT a.id, a.current_version, a.content_md, 'PUBLISHED'
+FROM kb_article a
+WHERE a.article_code IN ('KB-NET-003', 'KB-NET-004', 'KB-NET-005', 'KB-SOFT-001', 'KB-SOFT-002',
+    'KB-SOFT-003', 'KB-HW-001', 'KB-HW-002', 'KB-ACCT-001', 'KB-ACCT-002', 'KB-PRINT-002')
+  AND NOT EXISTS (SELECT 1 FROM kb_article_version v WHERE v.article_id = a.id);

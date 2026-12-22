@@ -1,333 +1,378 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { api, setToken, setUnauthorizedHandler } from './api'
+import { ROLE_LABELS, dateTime, timeAgo } from './format'
+import LoginView from './views/LoginView.vue'
+import AssistantView from './views/AssistantView.vue'
+import TicketsView from './views/TicketsView.vue'
+import DashboardView from './views/DashboardView.vue'
+import KnowledgeView from './views/KnowledgeView.vue'
+import ReviewView from './views/ReviewView.vue'
+import AssetsView from './views/AssetsView.vue'
+import DispatchView from './views/DispatchView.vue'
+import AuditView from './views/AuditView.vue'
+import SettingsView from './views/SettingsView.vue'
 
 const session = ref(null)
-const username = ref('')
-const password = ref('')
-const active = ref('assist')
-const question = ref('')
-const screenshot = ref(null)
-const uploading = ref(false)
-const keyword = ref('')
-const reply = ref(null)
-const articles = ref([])
-const article = ref(null)
-const draftText = ref('')
-const drafts = ref([])
-const tickets = ref([])
-const assets = ref([])
-const ticketTitle = ref('')
-const ticketDescription = ref('')
-const ticketAsset = ref(null)
-const resolution = ref({})
-const ticketStatuses = { PENDING_ASSIGN: '待领取', IN_PROGRESS: '处理中', RESOLVED: '待验收', CLOSED: '已关闭' }
-const busy = ref(false)
-const feedback = ref('')
-const error = ref('')
-const roles = { EMPLOYEE: '员工', ENGINEER: '运维工程师', SUPERVISOR: '运维主管' }
+const active = ref('assistant')
+const booting = ref(true)
+const showNotifications = ref(false)
+const notifications = ref({ unread: 0, items: [] })
+const toast = ref('')
+let notificationTimer = null
+let toastTimer = null
 
-async function api(path, body) {
-  const headers = { Accept: 'application/json' }
-  if (session.value) headers.Authorization = 'Bearer ' + session.value.accessToken
-  const isForm = body instanceof FormData
-  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
-  const response = await fetch('/api' + path, {
-    headers,
-    method: body === undefined ? 'GET' : 'POST',
-    body: isForm || body === undefined ? body : JSON.stringify(body)
-  })
-  if (response.status === 401 && session.value) logout()
-  const data = await response.json()
-  if (!response.ok) throw new Error(data.message || '请求失败')
-  return data.data
+const icons = {
+  assistant: 'M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z',
+  tickets: 'M5 3h14a1 1 0 011 1v16a1 1 0 01-1 1H5a1 1 0 01-1-1V4a1 1 0 011-1zM8 8h8M8 12h8M8 16h5',
+  knowledge: 'M6 4h9a3 3 0 013 3v13H9a3 3 0 01-3-3V4zM6 17a3 3 0 013-3h9',
+  assets: 'M4 7h16v10H4zM8 7V5h8v2M9 12h6',
+  dashboard: 'M3 20h18M5 20V10M11 20V4M17 20v-7',
+  dispatch: 'M4 6h9M4 12h16M4 18h7M18 4l2 2-4 4',
+  review: 'M5 4h14v16H5zM8 9h8M8 13h5M14 16l2 2 3-4',
+  audit: 'M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3zM9 12l2 2 4-4',
+  settings: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1'
 }
 
-async function run(action) {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  feedback.value = ''
-  try {
-    await action()
-  } catch (failure) {
-    error.value = failure.message
-  } finally {
-    busy.value = false
-  }
+const navCatalog = [
+  { key: 'assistant', label: 'IT侠助手', desc: '截图识图 · 多 Agent 排障 · 一键转报修', roles: ['EMPLOYEE'] },
+  { key: 'tickets', label: '工单工作台', desc: '全生命周期状态、SLA 与协同处理', roles: ['EMPLOYEE', 'ENGINEER', 'SUPERVISOR'] },
+  { key: 'knowledge', label: '自助知识库', desc: '已发布 SOP 与向量 / 全文融合检索', roles: ['EMPLOYEE', 'ENGINEER', 'SUPERVISOR'] },
+  { key: 'assets', label: '设备台账', desc: '个人设备与维保状态', roles: ['EMPLOYEE'] },
+  { key: 'dashboard', label: '效能大屏', desc: 'SLA、MTTA / MTTR、自助拦截率与工程师绩效', roles: ['SUPERVISOR'] },
+  { key: 'dispatch', label: '派单调度台', desc: '技能组负载、抢单池与人工改派', roles: ['SUPERVISOR'] },
+  { key: 'review', label: 'Wiki 审核台', desc: 'KCS 草稿、Diff 对比与知识发布', roles: ['SUPERVISOR'] },
+  { key: 'assets', label: '设备台账', desc: '资产台账、维保告警与报修历史', roles: ['SUPERVISOR'] },
+  { key: 'audit', label: 'AI / MCP 审计', desc: '工具调用流水与 MCP 接入令牌', roles: ['SUPERVISOR'] },
+  { key: 'settings', label: '服务配置', desc: 'SLA 策略、自动派单与 KCS 开关', roles: ['SUPERVISOR'] }
+]
+
+const viewMap = {
+  assistant: AssistantView,
+  tickets: TicketsView,
+  knowledge: KnowledgeView,
+  dashboard: DashboardView,
+  review: ReviewView,
+  assets: AssetsView,
+  dispatch: DispatchView,
+  audit: AuditView,
+  settings: SettingsView
 }
 
-function login() {
-  return run(async () => {
-    session.value = await api('/auth/login', { username: username.value, password: password.value })
-    password.value = ''
-  })
+const navItems = computed(() => {
+  if (!session.value) return []
+  return navCatalog
+    .filter((item) => item.roles.includes(session.value.role))
+    .filter((item, index, array) => array.findIndex((other) => other.key === item.key) === index)
+})
+
+const activeMeta = computed(() => {
+  return navItems.value.find((item) => item.key === active.value) ||
+    navCatalog.find((item) => item.key === active.value) || navCatalog[0]
+})
+
+const activeComponent = computed(() => viewMap[active.value] || AssistantView)
+const roleTone = computed(() => (session.value?.role || 'EMPLOYEE').toLowerCase())
+
+function defaultPage(role) {
+  if (role === 'SUPERVISOR') return 'dashboard'
+  if (role === 'ENGINEER') return 'tickets'
+  return 'assistant'
+}
+
+function applySession(value, persist = true) {
+  session.value = value
+  setToken(value?.accessToken)
+  active.value = defaultPage(value?.role)
+  if (persist) sessionStorage.setItem('itxia-session', JSON.stringify(value))
+  loadNotifications()
 }
 
 function logout() {
   session.value = null
-  active.value = 'assist'
-  question.value = ''
-  screenshot.value = null
-  keyword.value = ''
-  reply.value = null
-  articles.value = []
-  article.value = null
-  draftText.value = ''
-  drafts.value = []
-  tickets.value = []
-  assets.value = []
-  ticketTitle.value = ''
-  ticketDescription.value = ''
-  ticketAsset.value = null
-  resolution.value = {}
-  feedback.value = ''
-  error.value = ''
+  setToken(null)
+  sessionStorage.removeItem('itxia-session')
+  showNotifications.value = false
+  notifications.value = { unread: 0, items: [] }
 }
 
-async function listArticles() {
-  articles.value = await api('/kb/articles?q=' + encodeURIComponent(keyword.value))
-  article.value = null
-  draftText.value = ''
+function navigate(key) {
+  active.value = key
+  showNotifications.value = false
 }
 
-function navigate(tab) {
-  return run(async () => {
-    active.value = tab
-    if (tab === 'tickets') {
-      tickets.value = await api('/tickets')
-      if (session.value.role === 'EMPLOYEE') assets.value = await api('/assets')
-    }
-    if (tab === 'assets') assets.value = await api('/assets')
-    if (tab === 'wiki') await listArticles()
-    if (tab === 'review') drafts.value = await api('/kb/review')
-  })
+function flash(message) {
+  toast.value = message
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.value = '' }, 3200)
 }
 
-function createTicket() {
-  return run(async () => {
-    await api('/tickets', { title: ticketTitle.value, description: ticketDescription.value, assetId: ticketAsset.value })
-    ticketTitle.value = ''
-    ticketDescription.value = ''
-    ticketAsset.value = null
-    tickets.value = await api('/tickets')
-    feedback.value = '工单已提交。'
-  })
+async function loadNotifications() {
+  if (!session.value) return
+  try {
+    notifications.value = await api('/notifications?limit=20')
+  } catch {
+    // A background poll failure must not interrupt the active workbench.
+  }
 }
 
-function changeTicket(ticket, action) {
-  return run(async () => {
-    const body = action === 'resolve' ? { steps: resolution.value[ticket.ticketNo] } : {}
-    await api('/tickets/' + encodeURIComponent(ticket.ticketNo) + '/' + action, body)
-    delete resolution.value[ticket.ticketNo]
-    tickets.value = await api('/tickets')
-    feedback.value = '工单状态已更新。'
-  })
-}
-
-function uploadScreenshot(event) {
-  const input = event.target
-  const file = input.files[0]
-  input.value = ''
-  if (!file) return
-  return run(async () => {
-    uploading.value = true
-    screenshot.value = null
-    reply.value = null
+async function readNotification(item) {
+  if (!item.isRead) {
     try {
-      const form = new FormData()
-      form.append('file', file)
-      const uploaded = await api('/attachments/upload', form)
-      screenshot.value = { ...uploaded, filename: file.name }
-    } finally {
-      uploading.value = false
+      await api(`/notifications/${item.id}/read`, { method: 'POST' })
+      await loadNotifications()
+    } catch (failure) {
+      flash(failure.message)
     }
-  })
+  }
+  if (item.bizId) {
+    navigate('tickets')
+  }
 }
 
-function ask() {
-  return run(async () => {
-    reply.value = null
-    reply.value = await api('/ai/troubleshoot', {
-      question: question.value,
-      attachmentId: screenshot.value?.attachmentId
-    })
-  })
+async function readAll() {
+  try {
+    await api('/notifications/read-all', { method: 'POST' })
+    await loadNotifications()
+  } catch (failure) {
+    flash(failure.message)
+  }
 }
 
-function openArticle(code) {
-  return run(async () => {
-    article.value = await api('/kb/articles/' + encodeURIComponent(code))
-    draftText.value = article.value.contentMd
+onMounted(async () => {
+  setUnauthorizedHandler(() => {
+    logout()
+    flash('登录已过期，请重新登录。')
   })
-}
+  const cached = sessionStorage.getItem('itxia-session')
+  if (cached) {
+    try {
+      const value = JSON.parse(cached)
+      setToken(value.accessToken)
+      await api('/me')
+      applySession(value, false)
+    } catch {
+      logout()
+    }
+  }
+  booting.value = false
+  notificationTimer = setInterval(loadNotifications, 20_000)
+})
 
-function saveDraft() {
-  return run(async () => {
-    await api('/kb/review/' + encodeURIComponent(article.value.articleCode) + '/drafts', {
-      contentMd: draftText.value
-    })
-    feedback.value = '草稿已提交，请在审核台处理。'
-  })
-}
+onBeforeUnmount(() => {
+  clearInterval(notificationTimer)
+  clearTimeout(toastTimer)
+})
 
-function decide(draft, publish) {
-  return run(async () => {
-    const code = encodeURIComponent(draft.articleCode)
-    await api('/kb/review/' + code + '/drafts/' + draft.versionNo + '/decision', { publish })
-    drafts.value = await api('/kb/review')
-    feedback.value = publish ? '词条新版本已发布。' : '已驳回草稿。'
-  })
-}
+provide('notifyRefresh', loadNotifications)
+provide('flash', flash)
+provide('navigate', navigate)
 </script>
 
 <template>
-  <header>
-    <strong>IT侠 <span>企业 IT 服务台</span></strong>
-    <div v-if="session" class="account">
-      {{ session.realName }} · {{ roles[session.role] }}
-      <button class="quiet" :disabled="busy" @click="logout">退出</button>
-    </div>
-  </header>
+  <div v-if="booting" class="boot-screen">
+    <span class="boot-logo">IT</span>
+    <p>正在连接 IT侠 服务台…</p>
+  </div>
 
-  <main v-if="!session" class="login">
-    <form class="panel" @submit.prevent="login">
-      <h1>登录服务台</h1>
-      <label>账号<input v-model.trim="username" autocomplete="username" required maxlength="64"></label>
-      <label>密码<input v-model="password" type="password" autocomplete="current-password" required></label>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <button :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
-    </form>
-  </main>
+  <LoginView v-else-if="!session" @login="applySession" />
 
-  <div v-else class="layout">
-    <nav aria-label="服务台导航">
-      <button :aria-current="active === 'assist' ? 'page' : undefined" :disabled="busy" @click="navigate('assist')">排障助手</button>
-      <button :aria-current="active === 'wiki' ? 'page' : undefined" :disabled="busy" @click="navigate('wiki')">自助知识库</button>
-      <button :aria-current="active === 'tickets' ? 'page' : undefined" :disabled="busy" @click="navigate('tickets')">工单工作台</button>
-      <button v-if="session.role !== 'ENGINEER'" :aria-current="active === 'assets' ? 'page' : undefined"
-        :disabled="busy" @click="navigate('assets')">设备台账</button>
-      <button v-if="session.role === 'SUPERVISOR'" :aria-current="active === 'review' ? 'page' : undefined"
-        :disabled="busy" @click="navigate('review')">Wiki 审核台</button>
-    </nav>
-    <main class="workspace">
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p v-if="feedback" role="status" class="success">{{ feedback }}</p>
-      <section v-if="active === 'assist'">
-        <h1>IT 排障助手</h1>
-        <form class="panel" @submit.prevent="ask">
-          <label>描述你的问题<textarea v-model.trim="question" maxlength="200" rows="3"
-            placeholder="例如：更换电脑后 VPN 连不上，怎么排查？"></textarea></label>
-          <label>报错截图 <span class="field-hint">PNG 或 JPEG，最大 5 MB</span>
-            <input type="file" accept="image/png,image/jpeg" :disabled="busy" @change="uploadScreenshot">
-          </label>
-          <p v-if="uploading" role="status">正在本地识别截图…</p>
-          <section v-if="screenshot" class="screenshot">
-            <div class="actions">
-              <strong>{{ screenshot.filename }}</strong>
-              <button type="button" class="quiet" :disabled="busy" @click="screenshot = null">移除</button>
-            </div>
-            <p v-if="screenshot.errorCodes.length" role="status">
-              识别到故障码 <code v-for="code in screenshot.errorCodes" :key="code">{{ code }}</code>
-            </p>
-            <p v-else role="status">{{ screenshot.status === 'UNAVAILABLE' ? '本地识别暂不可用，请补充故障描述。' : '未识别到故障码，请补充故障描述。' }}</p>
-            <details v-if="screenshot.text">
-              <summary>查看识别文字</summary>
-              <p class="prose">{{ screenshot.text }}</p>
-            </details>
-          </section>
-          <button :disabled="busy || (!question && !screenshot?.errorCodes.length)">
-            {{ busy && !uploading ? '查找中…' : '开始排查' }}
+  <div v-else class="app-shell">
+    <aside class="sidebar">
+      <div class="side-brand">
+        <span class="brand-mark">IT</span>
+        <div>
+          <strong>IT侠</strong>
+          <small>企业运维服务台</small>
+        </div>
+      </div>
+
+      <div class="side-role">
+        <span class="avatar" :class="roleTone">{{ session.realName.slice(0, 1) }}</span>
+        <div>
+          <strong>{{ session.realName }}</strong>
+          <small>{{ ROLE_LABELS[session.role] }} · {{ session.username }}</small>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="主导航">
+        <button
+          v-for="item in navItems"
+          :key="item.key"
+          type="button"
+          :class="{ active: active === item.key }"
+          :aria-current="active === item.key ? 'page' : undefined"
+          @click="navigate(item.key)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icons[item.key]" /></svg>
+          <span>{{ item.label }}</span>
+        </button>
+      </nav>
+
+      <div class="side-foot">
+        <div class="system-health">
+          <span class="pulse"></span>
+          <div>
+            <strong>服务运行中</strong>
+            <small>ITXia ITSM · v0.2</small>
+          </div>
+        </div>
+        <button class="logout-btn" type="button" @click="logout">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 00-1 1v14a1 1 0 001 1h5M14 8l4 4-4 4M18 12H9" /></svg>
+          退出登录
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="topbar-title">
+          <p>{{ activeMeta.desc }}</p>
+          <h1>{{ activeMeta.label }}</h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-btn" type="button" aria-label="消息通知" @click="showNotifications = !showNotifications">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9zM10 21h4" /></svg>
+            <span v-if="notifications.unread" class="badge">{{ notifications.unread > 99 ? '99+' : notifications.unread }}</span>
           </button>
-        </form>
-        <section v-if="reply" class="panel">
-          <h2>{{ reply.mode === 'MODEL' ? '排查建议' : '知识库检索' }}</h2>
-          <p class="prose">{{ reply.answer }}</p>
-          <details v-for="source in reply.sources" :key="source.articleCode">
-            <summary>{{ source.articleCode }} · {{ source.title }} · v{{ source.currentVersion }}</summary>
-            <p class="prose">{{ source.contentMd }}</p>
-          </details>
+          <div class="topbar-user">
+            <span class="avatar small" :class="roleTone">{{ session.realName.slice(0, 1) }}</span>
+            <div>
+              <strong>{{ session.realName }}</strong>
+              <small>{{ ROLE_LABELS[session.role] }}</small>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <component :is="activeComponent" :session="session" :key="active" />
+      </main>
+    </div>
+
+    <transition name="fade">
+      <div v-if="showNotifications" class="notif-backdrop" @click.self="showNotifications = false">
+        <section class="notif-panel">
+          <header>
+            <div>
+              <p class="eyebrow">NOTIFICATIONS</p>
+              <h2>通知中心</h2>
+            </div>
+            <button v-if="notifications.unread" class="ghost small-btn" type="button" @click="readAll">全部已读</button>
+          </header>
+          <div v-if="!notifications.items.length" class="empty-state compact">
+            <span>◎</span>
+            <p>暂时没有新通知</p>
+          </div>
+          <div v-else class="notif-list">
+            <button
+              v-for="item in notifications.items"
+              :key="item.id"
+              type="button"
+              :class="{ unread: !item.isRead }"
+              @click="readNotification(item)"
+            >
+              <span class="notif-dot"></span>
+              <div>
+                <strong>{{ item.title }}</strong>
+                <p>{{ item.content }}</p>
+                <small>{{ timeAgo(item.createdAt) }} · {{ dateTime(item.createdAt) }}</small>
+              </div>
+            </button>
+          </div>
         </section>
-      </section>
+      </div>
+    </transition>
 
-      <section v-if="active === 'wiki'">
-        <h1>自助知识库</h1>
-        <form class="search" @submit.prevent="run(listArticles)">
-          <input v-model.trim="keyword" aria-label="词条关键词" placeholder="搜索关键词或词条编号" maxlength="200">
-          <button :disabled="busy">搜索</button>
-        </form>
-        <ul v-if="articles.length" class="results">
-          <li v-for="item in articles" :key="item.articleCode">
-            <button class="quiet" :disabled="busy" @click="openArticle(item.articleCode)">{{ item.title }}</button>
-            <small>{{ item.articleCode }} · v{{ item.currentVersion }}</small>
-          </li>
-        </ul>
-        <p v-else-if="!busy">没有匹配的词条。</p>
-        <article v-if="article" class="panel">
-          <h2>{{ article.title }}</h2>
-          <p class="prose">{{ article.contentMd }}</p>
-          <form v-if="session.role === 'SUPERVISOR'" @submit.prevent="saveDraft">
-            <label>修订草稿<textarea v-model="draftText" required maxlength="12000" rows="6"></textarea></label>
-            <button :disabled="busy || !draftText.trim() || draftText.trim() === article.contentMd">提交审核</button>
-          </form>
-        </article>
-      </section>
-
-      <section v-if="active === 'tickets'">
-        <h1>工单工作台</h1>
-        <form v-if="session.role === 'EMPLOYEE'" class="panel" @submit.prevent="createTicket">
-          <label>故障标题<input v-model.trim="ticketTitle" required maxlength="160"></label>
-          <label>故障描述<textarea v-model.trim="ticketDescription" required maxlength="4000" rows="3"></textarea></label>
-          <label>关联设备
-            <select v-model="ticketAsset">
-              <option :value="null">暂不关联</option>
-              <option v-for="item in assets" :key="item.id" :value="item.id">{{ item.assetNo }} · {{ item.model }}</option>
-            </select>
-          </label>
-          <button :disabled="busy || !ticketTitle || !ticketDescription">提交工单</button>
-        </form>
-        <p v-if="!tickets.length && !busy">暂无工单。</p>
-        <article v-for="ticket in tickets" :key="ticket.ticketNo" class="panel">
-          <h2>{{ ticket.title }}</h2>
-          <p><small>{{ ticket.ticketNo }} · {{ ticketStatuses[ticket.status] || ticket.status }}
-            <template v-if="ticket.assetNo"> · {{ ticket.assetNo }}</template></small></p>
-          <p class="prose">{{ ticket.description }}</p>
-          <p v-if="ticket.resolutionSteps" class="prose">{{ ticket.resolutionSteps }}</p>
-          <button v-if="session.role === 'ENGINEER' && ticket.status === 'PENDING_ASSIGN'"
-            :disabled="busy" @click="changeTicket(ticket, 'claim')">领取工单</button>
-          <form v-if="session.role === 'ENGINEER' && ticket.status === 'IN_PROGRESS'"
-            @submit.prevent="changeTicket(ticket, 'resolve')">
-            <label>处理结果<textarea v-model.trim="resolution[ticket.ticketNo]" required maxlength="4000" rows="3"></textarea></label>
-            <button :disabled="busy || !resolution[ticket.ticketNo]">提交处理结果</button>
-          </form>
-          <button v-if="session.role === 'EMPLOYEE' && ticket.status === 'RESOLVED'"
-            :disabled="busy" @click="changeTicket(ticket, 'close')">验收并关闭</button>
-        </article>
-      </section>
-
-      <section v-if="active === 'assets'">
-        <h1>设备台账</h1>
-        <p v-if="!assets.length && !busy">暂无设备。</p>
-        <article v-for="item in assets" :key="item.id" class="panel">
-          <h2>{{ item.brand }} {{ item.model }}</h2>
-          <p>{{ item.assetNo }} · {{ item.status === 'IN_USE' ? '使用中' : item.status }}</p>
-        </article>
-      </section>
-
-      <section v-if="active === 'review'">
-        <h1>Wiki 审核台</h1>
-        <p v-if="!drafts.length && !busy">暂无待审核草稿。</p>
-        <article v-for="draft in drafts" :key="draft.articleCode" class="panel">
-          <h2>{{ draft.title }} · v{{ draft.versionNo }}</h2>
-          <div class="compare">
-            <section><h3>已发布</h3><p class="prose">{{ draft.publishedContent }}</p></section>
-            <section><h3>待审核</h3><p class="prose">{{ draft.draftContent }}</p></section>
-          </div>
-          <div class="actions">
-            <button :disabled="busy" @click="decide(draft, true)">批准发布</button>
-            <button class="quiet" :disabled="busy" @click="decide(draft, false)">驳回</button>
-          </div>
-        </article>
-      </section>
-    </main>
+    <transition name="toast">
+      <div v-if="toast" class="toast">{{ toast }}</div>
+    </transition>
   </div>
 </template>
+
+<style scoped>
+.app-shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); background: var(--bg); }
+.sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: #0a262c; color: #d6ebe6; padding: 22px 16px 18px; border-right: 1px solid rgba(255,255,255,.06); }
+.side-brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 18px; }
+.brand-mark { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, #5ee3c0, #198a7c); color: #05201c; font-weight: 900; font-size: 15px; box-shadow: 0 8px 20px rgba(36, 170, 145, .25); }
+.side-brand div, .side-role div { display: grid; gap: 2px; }
+.side-brand strong { font-size: 18px; letter-spacing: -.02em; color: #fff; }
+.side-brand small { font-size: 11px; color: #7da39c; }
+.side-role { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.07); border-radius: 13px; padding: 11px; margin-bottom: 18px; }
+.side-role strong { font-size: 13px; color: #effbf8; }
+.side-role small { font-size: 11px; color: #8cb0a9; }
+.avatar { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: #d6ece6; color: #0e675a; font-weight: 900; font-size: 14px; }
+.avatar.engineer { background: #dfe8ff; color: #2e55ab; }
+.avatar.supervisor { background: #f4e3c9; color: #7d4b0a; }
+.avatar.small { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; }
+.side-nav { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-right: 2px; }
+.side-nav button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 11px; background: transparent; border: 0; border-radius: 10px; color: #a8c3bd; font: inherit; font-size: 13px; cursor: pointer; text-align: left; transition: .16s; }
+.side-nav button:hover { background: rgba(255,255,255,.06); color: #e8f8f4; }
+.side-nav button.active { background: linear-gradient(135deg, rgba(45, 178, 153, .26), rgba(33, 123, 113, .8)); color: #fff; box-shadow: inset 0 0 0 1px rgba(110, 228, 203, .12); }
+.side-nav svg { width: 18px; height: 18px; flex: 0 0 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.side-foot { margin-top: auto; padding-top: 16px; }
+.system-health { display: flex; align-items: center; gap: 9px; padding: 11px; border-radius: 11px; background: rgba(255,255,255,.04); margin-bottom: 8px; }
+.system-health div { display: grid; gap: 2px; }
+.system-health strong { font-size: 11px; color: #cfe8e2; }
+.system-health small { font-size: 10px; color: #718f89; }
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: #55e2b8; box-shadow: 0 0 0 4px rgba(85, 226, 184, .11); animation: pulse 2s infinite; }
+.logout-btn { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: #83a49e; font: inherit; font-size: 12px; padding: 9px 10px; border-radius: 9px; cursor: pointer; }
+.logout-btn:hover { background: rgba(255,255,255,.06); color: #d8ece7; }
+.logout-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.main-shell { min-width: 0; }
+.topbar { height: 84px; padding: 0 clamp(22px, 3vw, 38px); display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
+.topbar-title p { margin: 0 0 3px; font-size: 11px; color: var(--muted); }
+.topbar-title h1 { margin: 0; font-size: 21px; letter-spacing: -.02em; color: var(--ink); }
+.topbar-actions { display: flex; align-items: center; gap: 16px; }
+.icon-btn { position: relative; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); cursor: pointer; }
+.icon-btn:hover { border-color: #b9d4ce; background: #f4faf8; }
+.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e1504a; color: white; font-size: 10px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff; }
+.topbar-user { display: flex; align-items: center; gap: 9px; padding-left: 16px; border-left: 1px solid var(--line); }
+.topbar-user div { display: grid; gap: 1px; }
+.topbar-user strong { font-size: 12px; }
+.topbar-user small { font-size: 10px; color: var(--muted); }
+.content { padding: clamp(20px, 2.5vw, 34px) clamp(18px, 3vw, 38px) 60px; max-width: 1600px; margin: 0 auto; }
+.notif-backdrop { position: fixed; inset: 0; background: rgba(7, 23, 26, .1); z-index: 40; display: flex; justify-content: flex-end; }
+.notif-panel { width: min(430px, 94vw); height: 100%; background: #fff; box-shadow: -18px 0 50px rgba(8, 33, 36, .14); padding: 24px 20px; overflow-y: auto; animation: slideIn .2s ease; }
+.notif-panel > header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; padding: 0 4px; }
+.notif-panel h2 { margin: 0; font-size: 22px; }
+.notif-list { display: grid; gap: 6px; }
+.notif-list button { display: flex; gap: 10px; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; padding: 11px 8px; border-radius: 11px; cursor: pointer; font: inherit; color: inherit; }
+.notif-list button:hover { background: #f4faf8; }
+.notif-list button.unread { background: #f1faf7; border-color: #d8eee8; }
+.notif-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: #c6d8d4; margin-top: 6px; }
+.notif-list button.unread .notif-dot { background: #1fa78f; box-shadow: 0 0 0 3px rgba(31, 167, 143, .12); }
+.notif-list > button div { display: grid; gap: 4px; }
+.notif-list strong { font-size: 13px; color: var(--ink); }
+.notif-list p { margin: 0; font-size: 12px; color: var(--ink-2); line-height: 1.55; }
+.notif-list small { font-size: 10px; color: var(--muted); }
+.ghost.small-btn { padding: 6px 10px; font-size: 11px; border-radius: 8px; background: #edf5f3; color: #245a52; border: 0; cursor: pointer; font-weight: 700; }
+.toast { position: fixed; right: 24px; bottom: 24px; z-index: 60; background: #0e3337; color: #e6f7f3; padding: 12px 18px; border-radius: 11px; font-size: 13px; box-shadow: 0 16px 40px rgba(5, 27, 30, .22); }
+.boot-screen { min-height: 100vh; display: grid; place-items: center; align-content: center; gap: 16px; background: #0a262c; color: #c7e5de; }
+.boot-logo { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: linear-gradient(135deg, #5ee3c0, #198a7c); color: #05201c; font-weight: 900; }
+.boot-screen p { margin: 0; font-size: 13px; }
+.fade-enter-active, .fade-leave-active { transition: opacity .18s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+.toast-enter-active, .toast-leave-active { transition: .2s; }
+.toast-enter-from, .toast-leave-to { transform: translateY(8px); opacity: 0; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(85, 226, 184, 0); } }
+@keyframes slideIn { from { transform: translateX(20px); opacity: .6; } }
+@media (max-width: 960px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; padding: 14px 16px; }
+  .side-brand { padding-bottom: 10px; }
+  .side-role, .side-foot { display: none; }
+  .side-nav { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
+  .side-nav button { width: auto; white-space: nowrap; padding: 8px 12px; }
+  .side-nav svg { display: none; }
+  .topbar { height: 70px; }
+  .topbar-title p { display: none; }
+  .topbar-user div { display: none; }
+  .topbar-user { padding-left: 12px; }
+}
+@media (max-width: 560px) {
+  .content { padding: 16px 12px 40px; }
+  .topbar { padding: 0 14px; }
+}
+</style>

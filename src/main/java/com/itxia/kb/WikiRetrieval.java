@@ -28,7 +28,12 @@ public class WikiRetrieval {
     }
 
     public List<WikiSearch.ArticleSummary> search(String query) {
-        List<WikiSearch.ArticleSummary> lexical = wiki.search(query);
+        return search(query, "");
+    }
+
+    public List<WikiSearch.ArticleSummary> search(String query, String category) {
+        String normalizedCategory = category == null ? "" : category.strip().toUpperCase(Locale.ROOT);
+        List<WikiSearch.ArticleSummary> lexical = wiki.search(query, normalizedCategory);
         if (query.isBlank() || index == null) {
             return lexical;
         }
@@ -42,7 +47,9 @@ public class WikiRetrieval {
             semantic = index.search(embeddings.getObject().embed(query), 20).stream()
                     .filter(hit -> !hit.code().isBlank())
                     .flatMap(hit -> wiki.read(hit.code()).stream()
-                            .filter(article -> article.currentVersion() == hit.version()))
+                            .filter(article -> article.currentVersion() == hit.version())
+                            .filter(article -> normalizedCategory.isEmpty()
+                                    || normalizedCategory.equals(article.category())))
                     .map(article -> new WikiSearch.ArticleSummary(article.articleCode(), article.title(),
                             article.category(), article.symptomSummary(), article.currentVersion()))
                     .distinct().limit(10).toList();
@@ -54,13 +61,18 @@ public class WikiRetrieval {
         Map<String, Double> scores = new LinkedHashMap<>();
         score(lexical, results, scores);
         score(semantic, results, scores);
-        return results.values().stream()
+        List<WikiSearch.ArticleSummary> fused = results.values().stream()
                 .sorted((left, right) -> Double.compare(scores.get(right.articleCode()), scores.get(left.articleCode())))
                 .limit(RESULT_LIMIT).toList();
+        return fused;
     }
 
     public Optional<WikiSearch.Article> read(String code) {
         return wiki.read(code);
+    }
+
+    public Optional<WikiSearch.ArticleAdmin> adminRead(String code) {
+        return wiki.adminRead(code);
     }
 
     private static void score(List<WikiSearch.ArticleSummary> ranked,

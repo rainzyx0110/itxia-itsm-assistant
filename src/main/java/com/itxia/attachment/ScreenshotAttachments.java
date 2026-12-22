@@ -50,10 +50,11 @@ public class ScreenshotAttachments {
             var key = new GeneratedKeyHolder();
             jdbc.sql("""
                     INSERT INTO sys_attachment (biz_type, uploader_id, file_name, content_type, file_size,
-                                                storage_path, ocr_text)
-                    VALUES ('CHAT_OCR', :user, :name, 'image/png', :size, :path, :text)
+                                                storage_path, ocr_text, ocr_status)
+                    VALUES ('CHAT_OCR', :user, :name, 'image/png', :size, :path, :text, :status)
                     """).param("user", user).param("name", displayName(file.getOriginalFilename()))
-                    .param("size", Files.size(path)).param("path", path.getFileName().toString()).param("text", result.text())
+                    .param("size", Files.size(path)).param("path", path.getFileName().toString())
+                    .param("text", result.text()).param("status", result.status())
                     .update(key, "id");
             return new Upload(key.getKey().longValue(), result.status(), result.text(), codes(result.text()));
         } catch (IOException | RuntimeException failure) {
@@ -64,6 +65,24 @@ public class ScreenshotAttachments {
             }
             throw failure;
         }
+    }
+
+    public AttachmentInfo info(long user, long attachmentId) {
+        var row = jdbc.sql("""
+                SELECT id, file_name, ocr_text, ocr_status FROM sys_attachment
+                WHERE id = :id AND uploader_id = :user AND biz_type = 'CHAT_OCR' AND deleted = FALSE
+                """).param("id", attachmentId).param("user", user).query(InfoRow.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "截图不存在"));
+        String text = row.ocrText() == null ? "" : row.ocrText();
+        return new AttachmentInfo(row.id(), row.fileName(), row.ocrStatus(), text, codes(text));
+    }
+
+    public List<AttachmentInfo> infos(long user, List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return ids.stream().filter(java.util.Objects::nonNull).distinct().limit(5)
+                .map(id -> info(user, id)).toList();
     }
 
     public List<String> errorCodes(long user, long attachmentId) {
@@ -139,5 +158,7 @@ public class ScreenshotAttachments {
     }
 
     record OcrResult(String status, String text) {}
-    record Upload(long attachmentId, String status, String text, List<String> errorCodes) {}
+    public record Upload(long attachmentId, String status, String text, List<String> errorCodes) {}
+    public record AttachmentInfo(long attachmentId, String fileName, String status, String text, List<String> errorCodes) {}
+    record InfoRow(long id, String fileName, String ocrText, String ocrStatus) {}
 }

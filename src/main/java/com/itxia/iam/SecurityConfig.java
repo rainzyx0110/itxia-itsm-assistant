@@ -1,11 +1,16 @@
 package com.itxia.iam;
 
+import com.itxia.mcp.McpTokenFilter;
+import com.itxia.mcp.McpTokenService;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.DispatcherType;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,6 +25,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 @Configuration
 class SecurityConfig {
@@ -52,6 +58,28 @@ class SecurityConfig {
     }
 
     @Bean
+    McpTokenFilter mcpTokenFilter(McpTokenService tokens) {
+        return new McpTokenFilter(tokens);
+    }
+
+    @Bean
+    @Order(1)
+    SecurityFilterChain mcpSecurity(HttpSecurity http, McpTokenFilter filter) throws Exception {
+        return http.securityMatcher("/mcp", "/mcp/**")
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
+                        .anyRequest().authenticated())
+                .addFilterBefore(filter, AnonymousAuthenticationFilter.class)
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((req, res, ex) -> writeError(res, HttpStatus.UNAUTHORIZED,
+                                "MCP_UNAUTHORIZED", "请提供有效的 MCP 接入令牌")))
+                .build();
+    }
+
+    @Bean
+    @Order(2)
     SecurityFilterChain security(HttpSecurity http) throws Exception {
         var roles = new JwtGrantedAuthoritiesConverter();
         roles.setAuthoritiesClaimName("role");
@@ -63,7 +91,15 @@ class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
-                        .requestMatchers("/api/kb/review/**").hasRole("SUPERVISOR")
+                        .requestMatchers("/api/auth/demo-accounts", "/api/auth/demo-login").permitAll()
+                        .requestMatchers("/api/kb/review/**", "/api/kb/admin/**").hasRole("SUPERVISOR")
+                        .requestMatchers("/api/dashboard/**", "/api/mcp-tokens/**", "/api/settings/**",
+                                "/api/audit/**").hasRole("SUPERVISOR")
+                        .requestMatchers(HttpMethod.POST, "/api/kb/articles").hasRole("SUPERVISOR")
+                        .requestMatchers(HttpMethod.POST, "/api/assets", "/api/assets/**").hasRole("SUPERVISOR")
+                        .requestMatchers(HttpMethod.PUT, "/api/assets/**", "/api/sla/policies/**",
+                                "/api/settings/**").hasRole("SUPERVISOR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/assets/**").hasRole("SUPERVISOR")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((req, res, ex) -> {
@@ -82,7 +118,7 @@ class SecurityConfig {
     }
 
     private static void writeError(jakarta.servlet.http.HttpServletResponse response, HttpStatus status,
-                                   String code, String message) throws java.io.IOException {
+                                   String code, String message) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

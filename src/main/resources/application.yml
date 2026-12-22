@@ -5,6 +5,16 @@ spring:
     url: ${ITXIA_DB_URL:jdbc:mysql://127.0.0.1:3306/itxia?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
     username: ${ITXIA_DB_USER:itxia}
     password: ${ITXIA_DB_PASSWORD:itxia-local-db}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 900ms
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 12MB
   ai:
     chat.client.enabled: false
     model:
@@ -15,15 +25,21 @@ spring:
       audio:
         speech: none
         transcription: none
+    mcp:
+      server:
+        name: itxia-itsm-mcp
+        version: 1.0.0
+        protocol: STREAMABLE
+        type: SYNC
+        annotation-scanner.enabled: true
+        streamable-http:
+          mcp-endpoint: /mcp
 itxia:
   jwt-secret: ${ITXIA_JWT_SECRET:}
   demo-password: ${ITXIA_DEMO_PASSWORD:}
+  attachments:
+    directory: ${ITXIA_ATTACHMENT_DIR:uploads/screenshots}
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
     arg-name-based-constructor-auto-mapping: true
----
-spring.servlet.multipart:
-  max-file-size: 5MB
-  max-request-size: 6MB
-itxia.attachments.directory: ${ITXIA_ATTACHMENT_DIR:uploads/screenshots}
