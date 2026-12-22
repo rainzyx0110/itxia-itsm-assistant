@@ -14,6 +14,13 @@ const articles = ref([])
 const article = ref(null)
 const draftText = ref('')
 const drafts = ref([])
+const tickets = ref([])
+const assets = ref([])
+const ticketTitle = ref('')
+const ticketDescription = ref('')
+const ticketAsset = ref(null)
+const resolution = ref({})
+const ticketStatuses = { PENDING_ASSIGN: '待领取', IN_PROGRESS: '处理中', RESOLVED: '待验收', CLOSED: '已关闭' }
 const busy = ref(false)
 const feedback = ref('')
 const error = ref('')
@@ -67,6 +74,12 @@ function logout() {
   article.value = null
   draftText.value = ''
   drafts.value = []
+  tickets.value = []
+  assets.value = []
+  ticketTitle.value = ''
+  ticketDescription.value = ''
+  ticketAsset.value = null
+  resolution.value = {}
   feedback.value = ''
   error.value = ''
 }
@@ -80,8 +93,34 @@ async function listArticles() {
 function navigate(tab) {
   return run(async () => {
     active.value = tab
+    if (tab === 'tickets') {
+      tickets.value = await api('/tickets')
+      if (session.value.role === 'EMPLOYEE') assets.value = await api('/assets')
+    }
+    if (tab === 'assets') assets.value = await api('/assets')
     if (tab === 'wiki') await listArticles()
     if (tab === 'review') drafts.value = await api('/kb/review')
+  })
+}
+
+function createTicket() {
+  return run(async () => {
+    await api('/tickets', { title: ticketTitle.value, description: ticketDescription.value, assetId: ticketAsset.value })
+    ticketTitle.value = ''
+    ticketDescription.value = ''
+    ticketAsset.value = null
+    tickets.value = await api('/tickets')
+    feedback.value = '工单已提交。'
+  })
+}
+
+function changeTicket(ticket, action) {
+  return run(async () => {
+    const body = action === 'resolve' ? { steps: resolution.value[ticket.ticketNo] } : {}
+    await api('/tickets/' + encodeURIComponent(ticket.ticketNo) + '/' + action, body)
+    delete resolution.value[ticket.ticketNo]
+    tickets.value = await api('/tickets')
+    feedback.value = '工单状态已更新。'
   })
 }
 
@@ -164,6 +203,9 @@ function decide(draft, publish) {
     <nav aria-label="服务台导航">
       <button :aria-current="active === 'assist' ? 'page' : undefined" :disabled="busy" @click="navigate('assist')">排障助手</button>
       <button :aria-current="active === 'wiki' ? 'page' : undefined" :disabled="busy" @click="navigate('wiki')">自助知识库</button>
+      <button :aria-current="active === 'tickets' ? 'page' : undefined" :disabled="busy" @click="navigate('tickets')">工单工作台</button>
+      <button v-if="session.role !== 'ENGINEER'" :aria-current="active === 'assets' ? 'page' : undefined"
+        :disabled="busy" @click="navigate('assets')">设备台账</button>
       <button v-if="session.role === 'SUPERVISOR'" :aria-current="active === 'review' ? 'page' : undefined"
         :disabled="busy" @click="navigate('review')">Wiki 审核台</button>
     </nav>
@@ -227,6 +269,47 @@ function decide(draft, publish) {
             <label>修订草稿<textarea v-model="draftText" required maxlength="12000" rows="6"></textarea></label>
             <button :disabled="busy || !draftText.trim() || draftText.trim() === article.contentMd">提交审核</button>
           </form>
+        </article>
+      </section>
+
+      <section v-if="active === 'tickets'">
+        <h1>工单工作台</h1>
+        <form v-if="session.role === 'EMPLOYEE'" class="panel" @submit.prevent="createTicket">
+          <label>故障标题<input v-model.trim="ticketTitle" required maxlength="160"></label>
+          <label>故障描述<textarea v-model.trim="ticketDescription" required maxlength="4000" rows="3"></textarea></label>
+          <label>关联设备
+            <select v-model="ticketAsset">
+              <option :value="null">暂不关联</option>
+              <option v-for="item in assets" :key="item.id" :value="item.id">{{ item.assetNo }} · {{ item.model }}</option>
+            </select>
+          </label>
+          <button :disabled="busy || !ticketTitle || !ticketDescription">提交工单</button>
+        </form>
+        <p v-if="!tickets.length && !busy">暂无工单。</p>
+        <article v-for="ticket in tickets" :key="ticket.ticketNo" class="panel">
+          <h2>{{ ticket.title }}</h2>
+          <p><small>{{ ticket.ticketNo }} · {{ ticketStatuses[ticket.status] || ticket.status }}
+            <template v-if="ticket.assetNo"> · {{ ticket.assetNo }}</template></small></p>
+          <p class="prose">{{ ticket.description }}</p>
+          <p v-if="ticket.resolutionSteps" class="prose">{{ ticket.resolutionSteps }}</p>
+          <button v-if="session.role === 'ENGINEER' && ticket.status === 'PENDING_ASSIGN'"
+            :disabled="busy" @click="changeTicket(ticket, 'claim')">领取工单</button>
+          <form v-if="session.role === 'ENGINEER' && ticket.status === 'IN_PROGRESS'"
+            @submit.prevent="changeTicket(ticket, 'resolve')">
+            <label>处理结果<textarea v-model.trim="resolution[ticket.ticketNo]" required maxlength="4000" rows="3"></textarea></label>
+            <button :disabled="busy || !resolution[ticket.ticketNo]">提交处理结果</button>
+          </form>
+          <button v-if="session.role === 'EMPLOYEE' && ticket.status === 'RESOLVED'"
+            :disabled="busy" @click="changeTicket(ticket, 'close')">验收并关闭</button>
+        </article>
+      </section>
+
+      <section v-if="active === 'assets'">
+        <h1>设备台账</h1>
+        <p v-if="!assets.length && !busy">暂无设备。</p>
+        <article v-for="item in assets" :key="item.id" class="panel">
+          <h2>{{ item.brand }} {{ item.model }}</h2>
+          <p>{{ item.assetNo }} · {{ item.status === 'IN_USE' ? '使用中' : item.status }}</p>
         </article>
       </section>
 

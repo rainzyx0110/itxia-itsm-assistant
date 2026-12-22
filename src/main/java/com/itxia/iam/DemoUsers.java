@@ -22,6 +22,12 @@ class DemoUsers {
             insert(jdbc, "employee", "林晓", "EMPLOYEE", "FIN", hash);
             insert(jdbc, "engineer", "陈工", "ENGINEER", "IT", hash);
             insert(jdbc, "supervisor", "王经理", "SUPERVISOR", "IT", hash);
+            jdbc.sql("""
+                    UPDATE asset_device a JOIN sys_user u ON u.username = 'employee'
+                    SET a.owner_user_id = u.id
+                    WHERE a.asset_no = 'IT-LP-DEMO-001' AND a.owner_user_id IS NULL
+                        AND a.deleted = FALSE AND u.deleted = FALSE AND u.role = 'EMPLOYEE'
+                    """).update();
         };
     }
 

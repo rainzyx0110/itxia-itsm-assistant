@@ -218,6 +218,82 @@ paths:
                             items: {$ref: '#/components/schemas/Article'}
         '400': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+  /api/assets:
+    get:
+      operationId: listAssets
+      responses:
+        '200':
+          description: 员工查看本人设备，主管查看设备台账
+  /api/tickets:
+    get:
+      operationId: listTickets
+      responses:
+        '200':
+          description: 根据角色和归属返回可见工单
+    post:
+      operationId: createTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description]
+              properties:
+                title: {type: string, maxLength: 160}
+                description: {type: string, maxLength: 4000}
+                assetId: {type: [integer, 'null'], minimum: 1}
+      responses:
+        '200':
+          description: 创建成功并返回工单编号
+  /api/tickets/{no}/claim:
+    parameters:
+      - name: no
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      operationId: claimTicket
+      responses:
+        '200':
+          description: 工程师领取待处理工单
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/tickets/{no}/resolve:
+    parameters:
+      - name: no
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      operationId: resolveTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [steps]
+              properties:
+                steps: {type: string, maxLength: 4000}
+      responses:
+        '200':
+          description: 负责工程师提交处理结果
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/tickets/{no}/close:
+    parameters:
+      - name: no
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      operationId: closeTicket
+      responses:
+        '200':
+          description: 报修员工验收关闭
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}

@@ -33,6 +33,19 @@ npm run dev
 
 启用真实模型时，在运行命令前通过环境注入 `MODEL_BASE_URL`（OpenAI 兼容 API 根地址，通常包含 `/v1`）、`MODEL_NAME` 和 `MODEL_API_KEY`，将 profile 改成 `demo,ai`。仅使用仿真故障和 SOP 做外部模型联调。
 
+### 工单与设备台账
+
+员工可在「工单工作台」提交报修并关联本人设备。工程师可领取待处理工单并提交处理结果。员工验收后关闭，主管可查看全部工单与设备。状态流转会记录时间线。演示账号 `employee`、`engineer` 和 `supervisor` 可用于走通流程，也可运行 `python3 scripts/smoke_ticket.py`。
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `GET /api/assets` | 员工查看本人设备，主管查看台账 |
+| `GET /api/tickets` | 查询当前账号可见工单 |
+| `POST /api/tickets` | 员工提交 `{title,description,assetId?}` |
+| `POST /api/tickets/{no}/claim` | 工程师领取待处理工单 |
+| `POST /api/tickets/{no}/resolve` | 工程师提交 `{steps}` |
+| `POST /api/tickets/{no}/close` | 报修员工验收关闭 |
+
 ### Wiki 向量同步和混合检索
 
 `vector` profile 可与 `demo`、`ai` 组合。Chat 继续用 `MODEL_*`，Embedding 使用自己的 OpenAI 兼容端点和模型。为同一个 Qdrant 集合配置固定的 Embedding 模型及维度。更换模型时指定新集合，即使新旧模型的维度相同。
@@ -87,7 +100,7 @@ services/ocr/.venv/bin/python services/ocr/server.py
 
 冒烟检查请使用可写的演示数据库，并在同一个已设置演示密码的环境运行 `python3 scripts/smoke.py`。开启模型后运行 `python3 scripts/smoke.py --model`。脚本会发布一个新的 VPN 词条版本。
 
-A/B 联调时在此版 DDL 上继续确认工单与台账接口。Redis 和 Qdrant 已纳入 Compose。工单状态机、SLA、多 Agent/HITL 和 MCP 是后续里程碑。
+A/B 联调时在此版 DDL 上继续确认工单与台账接口。Redis 和 Qdrant 已纳入 Compose。自动派单、挂起与重开、催单评价、SLA 看板、多 Agent/HITL、KCS 自动起草和 MCP 是后续里程碑。
 
 ---
 
