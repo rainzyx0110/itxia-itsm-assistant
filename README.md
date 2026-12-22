@@ -5,6 +5,15 @@
 
 ---
 
+## 项目文档
+
+- [功能说明（角色、页面与操作手册）](docs/功能说明.md)
+- [开发日志（架构、问题处理与验收记录）](docs/开发日志.md)
+- [OpenAPI 接口契约](docs/openapi.yaml)
+- [原始设计文档](docs/superpowers/specs/2026-12-21-itxia-enterprise-itsm-design.md)
+
+---
+
 ## 当前可运行版本
 
 项目已完成从「员工报修 / AI 排障」到「主管 SLA 治理 / KCS 知识沉淀 / 外部 MCP 接入」的完整闭环：
@@ -209,14 +218,16 @@ services/ocr/.venv/bin/python services/ocr/server.py
 export ITXIA_URL=http://127.0.0.1:8080
 export ITXIA_DEMO_PASSWORD='<与后端一致>'
 
-python3 scripts/smoke.py                  # JWT/RBAC、Wiki 草稿与发布、兼容排障接口
+python3 scripts/smoke.py                  # JWT/RBAC、Wiki 草稿与发布、本地排障
+python3 scripts/smoke.py --model          # 接入模型后验证 MODEL 路径
 python3 scripts/smoke_ticket.py           # 工单状态机、SLA 暂停/恢复、催单、验收关闭
 python3 scripts/smoke_full.py             # AI 路由/HYBRID/HITL、KCS 审核、评价、大屏、MCP 鉴权与幂等
+python3 scripts/verify_features.py        # 逐项验收全部模块（使用可丢弃演示库）
 python3 scripts/smoke_wiki_vector.py      # 需要 vector profile + Qdrant
 python3 scripts/smoke_screenshot_ocr.py   # 需要 ocr profile；无模型时加 --wiki-only
 ```
 
-`smoke_full.py` 不需要外部模型：它会验证本地路由、知识库降级、确认卡片、KCS 草稿生成/发布、主管大屏以及 MCP 工具列表与幂等写入。
+`smoke_full.py` 不依赖外部模型，也可在接入模型后运行：它会验证路由、确认卡片、KCS 草稿生成/发布、主管大屏以及 MCP 工具列表与幂等写入；`verify_features.py` 逐项覆盖认证权限、设备台账、SLA、工单全生命周期、Wiki 审核、Agent 模型与卡片、通知大屏和 MCP。
 
 ---
 

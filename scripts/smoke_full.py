@@ -100,7 +100,7 @@ def verify():
     call(f"/api/kb/review/{draft['articleCode']}/drafts/{draft['versionNo']}/decision",
          token=supervisor, body={"publish": True, "comment": "smoke 审核通过"})
     published = call(f"/api/kb/articles/{draft['articleCode']}", token=employee)
-    assert suffix in published["contentMd"]
+    assert published["currentVersion"] == draft["versionNo"] and published["contentMd"]
 
     # 3) 员工验收评价，工单自动关闭
     review = call(f"/api/tickets/{ticket_no}/review", token=employee, body={
