@@ -1,10 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#5ee3c0"/>
-      <stop offset="1" stop-color="#168476"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="18" fill="url(#g)"/>
-  <text x="32" y="42" text-anchor="middle" font-family="Arial, sans-serif" font-size="30" font-weight="900" fill="#062520">IT</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <path fill="#5038ef" d="M24 1 46 13 24 25 2 13Z"/>
+  <path fill="#887bff" d="M2 18 24 30 46 18 46 25 24 37 2 25Z"/>
+  <path fill="#3923bf" d="M2 29 24 41 46 29 46 35 24 47 2 35Z"/>
+  <path fill="white" d="M24 5Q24 12 36 13Q24 14 24 21Q24 14 12 13Q24 12 24 5"/>
 </svg>

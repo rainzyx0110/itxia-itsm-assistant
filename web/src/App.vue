@@ -1,17 +1,20 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { defineAsyncComponent, computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { api, setToken, setUnauthorizedHandler } from './api'
 import { ROLE_LABELS, dateTime, timeAgo } from './format'
 import LoginView from './views/LoginView.vue'
-import AssistantView from './views/AssistantView.vue'
-import TicketsView from './views/TicketsView.vue'
-import DashboardView from './views/DashboardView.vue'
-import KnowledgeView from './views/KnowledgeView.vue'
-import ReviewView from './views/ReviewView.vue'
-import AssetsView from './views/AssetsView.vue'
-import DispatchView from './views/DispatchView.vue'
-import AuditView from './views/AuditView.vue'
-import SettingsView from './views/SettingsView.vue'
+import { PhSparkle, PhTicket, PhBookOpenText, PhDesktop, PhChartLineUp, PhTreeStructure,
+  PhFiles, PhShieldCheck, PhSlidersHorizontal, PhList, PhX, PhSignOut, PhBell } from '@phosphor-icons/vue'
+
+const AssistantView = defineAsyncComponent(() => import('./views/AssistantView.vue'))
+const TicketsView = defineAsyncComponent(() => import('./views/TicketsView.vue'))
+const DashboardView = defineAsyncComponent(() => import('./views/DashboardView.vue'))
+const KnowledgeView = defineAsyncComponent(() => import('./views/KnowledgeView.vue'))
+const ReviewView = defineAsyncComponent(() => import('./views/ReviewView.vue'))
+const AssetsView = defineAsyncComponent(() => import('./views/AssetsView.vue'))
+const DispatchView = defineAsyncComponent(() => import('./views/DispatchView.vue'))
+const AuditView = defineAsyncComponent(() => import('./views/AuditView.vue'))
+const SettingsView = defineAsyncComponent(() => import('./views/SettingsView.vue'))
 
 const session = ref(null)
 const active = ref('assistant')
@@ -22,29 +25,30 @@ const toast = ref('')
 let notificationTimer = null
 let toastTimer = null
 
-const icons = {
-  assistant: 'M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z',
-  tickets: 'M5 3h14a1 1 0 011 1v16a1 1 0 01-1 1H5a1 1 0 01-1-1V4a1 1 0 011-1zM8 8h8M8 12h8M8 16h5',
-  knowledge: 'M6 4h9a3 3 0 013 3v13H9a3 3 0 01-3-3V4zM6 17a3 3 0 013-3h9',
-  assets: 'M4 7h16v10H4zM8 7V5h8v2M9 12h6',
-  dashboard: 'M3 20h18M5 20V10M11 20V4M17 20v-7',
-  dispatch: 'M4 6h9M4 12h16M4 18h7M18 4l2 2-4 4',
-  review: 'M5 4h14v16H5zM8 9h8M8 13h5M14 16l2 2 3-4',
-  audit: 'M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3zM9 12l2 2 4-4',
-  settings: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1'
+const icons = { assistant: PhSparkle, tickets: PhTicket, knowledge: PhBookOpenText, assets: PhDesktop,
+  dashboard: PhChartLineUp, dispatch: PhTreeStructure, review: PhFiles, audit: PhShieldCheck, settings: PhSlidersHorizontal }
+const menu = ref(false)
+const status = ref('')
+const statusLabels = { MODEL: '最近排障 · 模型应答', WIKI: '最近排障 · 知识库', DISABLED: '本地知识库模式', UNTESTED: '排障模型待验证' }
+async function refreshStatus() {
+  if (!session.value) return
+  try { status.value = (await api('/ai/model-status')).lastTroubleshoot }
+  catch { status.value = '' }
 }
+provide('refreshStatus', refreshStatus)
+provide('closeMenu', () => { menu.value = false })
 
 const navCatalog = [
-  { key: 'assistant', label: 'IT侠助手', desc: '截图识图 · 多 Agent 排障 · 一键转报修', roles: ['EMPLOYEE'] },
-  { key: 'tickets', label: '工单工作台', desc: '全生命周期状态、SLA 与协同处理', roles: ['EMPLOYEE', 'ENGINEER', 'SUPERVISOR'] },
-  { key: 'knowledge', label: '自助知识库', desc: '已发布 SOP 与向量 / 全文融合检索', roles: ['EMPLOYEE', 'ENGINEER', 'SUPERVISOR'] },
-  { key: 'assets', label: '设备台账', desc: '个人设备与维保状态', roles: ['EMPLOYEE'] },
-  { key: 'dashboard', label: '效能大屏', desc: 'SLA、MTTA / MTTR、自助拦截率与工程师绩效', roles: ['SUPERVISOR'] },
-  { key: 'dispatch', label: '派单调度台', desc: '技能组负载、抢单池与人工改派', roles: ['SUPERVISOR'] },
-  { key: 'review', label: 'Wiki 审核台', desc: 'KCS 草稿、Diff 对比与知识发布', roles: ['SUPERVISOR'] },
-  { key: 'assets', label: '设备台账', desc: '资产台账、维保告警与报修历史', roles: ['SUPERVISOR'] },
-  { key: 'audit', label: 'AI / MCP 审计', desc: '工具调用流水与 MCP 接入令牌', roles: ['SUPERVISOR'] },
-  { key: 'settings', label: '服务配置', desc: 'SLA 策略、自动派单与 KCS 开关', roles: ['SUPERVISOR'] }
+  { key: 'assistant', label: '智能排障', roles: ['EMPLOYEE'] },
+  { key: 'tickets', label: '工单工作台', roles: ['EMPLOYEE', 'ENGINEER', 'SUPERVISOR'] },
+  { key: 'knowledge', label: '自助知识库', roles: ['EMPLOYEE', 'ENGINEER', 'SUPERVISOR'] },
+  { key: 'assets', label: '设备台账', roles: ['EMPLOYEE'] },
+  { key: 'dashboard', label: '效能大屏', roles: ['SUPERVISOR'] },
+  { key: 'dispatch', label: '派单调度台', roles: ['SUPERVISOR'] },
+  { key: 'review', label: 'Wiki 审核台', roles: ['SUPERVISOR'] },
+  { key: 'assets', label: '设备台账', roles: ['SUPERVISOR'] },
+  { key: 'audit', label: 'AI / MCP 审计', roles: ['SUPERVISOR'] },
+  { key: 'settings', label: '服务配置', roles: ['SUPERVISOR'] }
 ]
 
 const viewMap = {
@@ -86,9 +90,12 @@ function applySession(value, persist = true) {
   active.value = defaultPage(value?.role)
   if (persist) sessionStorage.setItem('itxia-session', JSON.stringify(value))
   loadNotifications()
+  refreshStatus()
 }
 
 function logout() {
+  menu.value = false
+  status.value = ''
   session.value = null
   setToken(null)
   sessionStorage.removeItem('itxia-session')
@@ -97,6 +104,7 @@ function logout() {
 }
 
 function navigate(key) {
+  menu.value = false
   active.value = key
   showNotifications.value = false
 }
@@ -156,7 +164,7 @@ onMounted(async () => {
     }
   }
   booting.value = false
-  notificationTimer = setInterval(loadNotifications, 20_000)
+  notificationTimer = setInterval(() => { loadNotifications(); refreshStatus() }, 30_000)
 })
 
 onBeforeUnmount(() => {
@@ -171,30 +179,21 @@ provide('navigate', navigate)
 
 <template>
   <div v-if="booting" class="boot-screen">
-    <span class="boot-logo">IT</span>
+    <img class="boot-logo" src="/favicon.svg" alt="">
     <p>正在连接 IT侠 服务台…</p>
   </div>
 
   <LoginView v-else-if="!session" @login="applySession" />
 
   <div v-else class="app-shell">
-    <aside class="sidebar">
+    <div v-if="menu" class="scrim" @click="menu = false"></div>
+    <aside class="sidebar" :class="{ open: menu }" @keydown.esc="menu = false">
       <div class="side-brand">
-        <span class="brand-mark">IT</span>
-        <div>
-          <strong>IT侠</strong>
-          <small>企业运维服务台</small>
-        </div>
+        <img src="/favicon.svg" alt="">IT侠
+        <span>服务台</span>
+        <button class="mobile" aria-label="收起导航" @click="menu = false"><PhX :size="20"/></button>
       </div>
-
-      <div class="side-role">
-        <span class="avatar" :class="roleTone">{{ session.realName.slice(0, 1) }}</span>
-        <div>
-          <strong>{{ session.realName }}</strong>
-          <small>{{ ROLE_LABELS[session.role] }} · {{ session.username }}</small>
-        </div>
-      </div>
-
+      <p class="nav-label">工作空间</p>
       <nav class="side-nav" aria-label="主导航">
         <button
           v-for="item in navItems"
@@ -204,48 +203,32 @@ provide('navigate', navigate)
           :aria-current="active === item.key ? 'page' : undefined"
           @click="navigate(item.key)"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icons[item.key]" /></svg>
+          <component :is="icons[item.key]" :size="20" :weight="active === item.key ? 'duotone' : 'regular'"/>
           <span>{{ item.label }}</span>
         </button>
       </nav>
 
+      <div id="history"></div>
       <div class="side-foot">
-        <div class="system-health">
-          <span class="pulse"></span>
-          <div>
-            <strong>服务运行中</strong>
-            <small>ITXia ITSM · v0.2</small>
-          </div>
-        </div>
-        <button class="logout-btn" type="button" @click="logout">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 00-1 1v14a1 1 0 001 1h5M14 8l4 4-4 4M18 12H9" /></svg>
-          退出登录
-        </button>
+        <div class="system-health" :class="{ ok: status === 'MODEL' }"><i/>{{ statusLabels[status] || '排障状态未知' }}</div>
+        <button class="logout-btn" @click="logout"><PhSignOut :size="18"/>退出登录</button>
       </div>
     </aside>
-
     <div class="main-shell">
       <header class="topbar">
-        <div class="topbar-title">
-          <p>{{ activeMeta.desc }}</p>
-          <h1>{{ activeMeta.label }}</h1>
-        </div>
-        <div class="topbar-actions">
-          <button class="icon-btn" type="button" aria-label="消息通知" @click="showNotifications = !showNotifications">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9zM10 21h4" /></svg>
-            <span v-if="notifications.unread" class="badge">{{ notifications.unread > 99 ? '99+' : notifications.unread }}</span>
-          </button>
-          <div class="topbar-user">
-            <span class="avatar small" :class="roleTone">{{ session.realName.slice(0, 1) }}</span>
-            <div>
-              <strong>{{ session.realName }}</strong>
-              <small>{{ ROLE_LABELS[session.role] }}</small>
-            </div>
-          </div>
+        <button class="mobile" aria-label="打开导航" @click="menu = true"><PhList :size="22"/></button>
+        <h1>{{ activeMeta.label }}</h1>
+        <div id="actions"></div>
+        <button class="icon-btn" aria-label="消息通知" @click="showNotifications = !showNotifications">
+          <PhBell :size="21"/>
+          <span v-if="notifications.unread" class="badge">{{ notifications.unread > 99 ? '99+' : notifications.unread }}</span>
+        </button>
+        <div class="topbar-user">
+          <span class="avatar" :class="roleTone">{{ session.realName.slice(0, 1) }}</span>
+          <div><strong>{{ session.realName }}</strong><small>{{ ROLE_LABELS[session.role] }}</small></div>
         </div>
       </header>
-
-      <main class="content">
+      <main class="content" :class="{ chat: active === 'assistant' }">
         <component :is="activeComponent" :session="session" :key="active" />
       </main>
     </div>
@@ -259,6 +242,7 @@ provide('navigate', navigate)
               <h2>通知中心</h2>
             </div>
             <button v-if="notifications.unread" class="ghost small-btn" type="button" @click="readAll">全部已读</button>
+            <button class="icon-btn" aria-label="关闭通知" @click="showNotifications = false"><PhX :size="18"/></button>
           </header>
           <div v-if="!notifications.items.length" class="empty-state compact">
             <span>◎</span>
@@ -291,48 +275,37 @@ provide('navigate', navigate)
 </template>
 
 <style scoped>
-.app-shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); background: var(--bg); }
-.sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: #0a262c; color: #d6ebe6; padding: 22px 16px 18px; border-right: 1px solid rgba(255,255,255,.06); }
-.side-brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 18px; }
-.brand-mark { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, #5ee3c0, #198a7c); color: #05201c; font-weight: 900; font-size: 15px; box-shadow: 0 8px 20px rgba(36, 170, 145, .25); }
-.side-brand div, .side-role div { display: grid; gap: 2px; }
-.side-brand strong { font-size: 18px; letter-spacing: -.02em; color: #fff; }
-.side-brand small { font-size: 11px; color: #7da39c; }
-.side-role { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.07); border-radius: 13px; padding: 11px; margin-bottom: 18px; }
-.side-role strong { font-size: 13px; color: #effbf8; }
-.side-role small { font-size: 11px; color: #8cb0a9; }
-.avatar { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: #d6ece6; color: #0e675a; font-weight: 900; font-size: 14px; }
-.avatar.engineer { background: #dfe8ff; color: #2e55ab; }
-.avatar.supervisor { background: #f4e3c9; color: #7d4b0a; }
-.avatar.small { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; }
-.side-nav { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-right: 2px; }
-.side-nav button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 11px; background: transparent; border: 0; border-radius: 10px; color: #a8c3bd; font: inherit; font-size: 13px; cursor: pointer; text-align: left; transition: .16s; }
-.side-nav button:hover { background: rgba(255,255,255,.06); color: #e8f8f4; }
-.side-nav button.active { background: linear-gradient(135deg, rgba(45, 178, 153, .26), rgba(33, 123, 113, .8)); color: #fff; box-shadow: inset 0 0 0 1px rgba(110, 228, 203, .12); }
-.side-nav svg { width: 18px; height: 18px; flex: 0 0 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.side-foot { margin-top: auto; padding-top: 16px; }
-.system-health { display: flex; align-items: center; gap: 9px; padding: 11px; border-radius: 11px; background: rgba(255,255,255,.04); margin-bottom: 8px; }
-.system-health div { display: grid; gap: 2px; }
-.system-health strong { font-size: 11px; color: #cfe8e2; }
-.system-health small { font-size: 10px; color: #718f89; }
-.pulse { width: 8px; height: 8px; border-radius: 50%; background: #55e2b8; box-shadow: 0 0 0 4px rgba(85, 226, 184, .11); animation: pulse 2s infinite; }
-.logout-btn { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: #83a49e; font: inherit; font-size: 12px; padding: 9px 10px; border-radius: 9px; cursor: pointer; }
-.logout-btn:hover { background: rgba(255,255,255,.06); color: #d8ece7; }
-.logout-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.main-shell { min-width: 0; }
-.topbar { height: 84px; padding: 0 clamp(22px, 3vw, 38px); display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
-.topbar-title p { margin: 0 0 3px; font-size: 11px; color: var(--muted); }
-.topbar-title h1 { margin: 0; font-size: 21px; letter-spacing: -.02em; color: var(--ink); }
-.topbar-actions { display: flex; align-items: center; gap: 16px; }
-.icon-btn { position: relative; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); cursor: pointer; }
-.icon-btn:hover { border-color: #b9d4ce; background: #f4faf8; }
-.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e1504a; color: white; font-size: 10px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff; }
-.topbar-user { display: flex; align-items: center; gap: 9px; padding-left: 16px; border-left: 1px solid var(--line); }
-.topbar-user div { display: grid; gap: 1px; }
-.topbar-user strong { font-size: 12px; }
-.topbar-user small { font-size: 10px; color: var(--muted); }
-.content { padding: clamp(20px, 2.5vw, 34px) clamp(18px, 3vw, 38px) 60px; max-width: 1600px; margin: 0 auto; }
+.app-shell { display:grid; min-height:100dvh; grid-template-columns:244px minmax(0,1fr) }
+.sidebar { display:flex; flex-direction:column; position:sticky; top:0; height:100dvh; padding:0 16px 16px; background:white; border-right:1px solid var(--line); overflow-y:auto }
+.side-brand,.side-nav button,.topbar,.system-health,.logout-btn,.topbar-user { display:flex; align-items:center; gap:12px }
+.side-brand { padding:24px 12px; font-size:24px; font-weight:700; letter-spacing:-.04em }
+.side-brand img { width:36px }
+.side-brand span { font-size:12px; padding:2px 8px; color:var(--teal); background:var(--teal-soft); border-radius:6px; font-weight:600 }
+.nav-label { margin:12px; color:var(--muted); font-size:12px }
+button { background:transparent; border:0; cursor:pointer }
+.side-nav { display:grid; gap:4px }
+.side-nav button,.logout-btn { width:100%; font-size:14px; color:var(--ink-2); padding:12px; border-radius:12px; transition:background .3s var(--curve) }
+.side-nav button:hover,.logout-btn:hover,.icon-btn:hover { background:var(--bg) }
+.side-nav button.active { background:var(--teal-soft); color:var(--teal); font-weight:600 }
+#history { min-height:0; flex:1; display:flex }
+.side-foot { margin-top:auto; border-top:1px solid var(--line-soft); padding-top:12px }
+.system-health { color:var(--muted); font-size:12px; padding:8px 16px }
+.system-health i { width:8px; height:8px; border-radius:100%; background:#929bb2; box-shadow:0 0 0 4px #f0f2f8 }
+.system-health.ok i { background:#0eb487; box-shadow:0 0 0 4px #dcfaf1 }
+.topbar { height:72px; position:sticky; top:0; background:#ffffffed; backdrop-filter:blur(18px); z-index:20; border-bottom:1px solid var(--line); padding:0 32px; gap:16px }
+.topbar h1 { margin:0; font-size:18px; font-weight:600 }
+#actions { margin-left:auto }
+.topbar-user { border-left:1px solid var(--line); padding-left:24px; font-size:14px }
+.topbar-user small { display:block; font-size:12px; color:var(--muted) }
+.avatar { border-radius:100%; width:36px; height:36px; display:grid; place-items:center; color:var(--teal); background:#e9e6ff; font-weight:600 }
+.avatar.supervisor { color:#046f61; background:#d8f8f4 }
+.avatar.engineer { background:#e0f1ff; color:#2661bd }
+.icon-btn { position:relative; display:grid; place-items:center; width:36px; height:36px; border-radius:50% }
+.badge { position:absolute; right:-2px; top:-2px; font-size:12px; color:white; background:#ec4964; padding:0 4px; min-width:18px; border-radius:999px }
+.content { padding:24px 32px 48px; max-width:1600px; margin:auto }
+.content.chat { padding:0; max-width:none }
+.main-shell { min-width:0 }
+.mobile { display:none }
 .notif-backdrop { position: fixed; inset: 0; background: rgba(7, 23, 26, .1); z-index: 40; display: flex; justify-content: flex-end; }
 .notif-panel { width: min(430px, 94vw); height: 100%; background: #fff; box-shadow: -18px 0 50px rgba(8, 33, 36, .14); padding: 24px 20px; overflow-y: auto; animation: slideIn .2s ease; }
 .notif-panel > header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; padding: 0 4px; }
@@ -349,8 +322,8 @@ provide('navigate', navigate)
 .notif-list small { font-size: 10px; color: var(--muted); }
 .ghost.small-btn { padding: 6px 10px; font-size: 11px; border-radius: 8px; background: #edf5f3; color: #245a52; border: 0; cursor: pointer; font-weight: 700; }
 .toast { position: fixed; right: 24px; bottom: 24px; z-index: 60; background: #0e3337; color: #e6f7f3; padding: 12px 18px; border-radius: 11px; font-size: 13px; box-shadow: 0 16px 40px rgba(5, 27, 30, .22); }
-.boot-screen { min-height: 100vh; display: grid; place-items: center; align-content: center; gap: 16px; background: #0a262c; color: #c7e5de; }
-.boot-logo { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: linear-gradient(135deg, #5ee3c0, #198a7c); color: #05201c; font-weight: 900; }
+.boot-screen { min-height: 100vh; display: grid; place-items: center; align-content: center; gap: 16px; background: var(--bg); color: var(--muted); }
+.boot-logo { width:48px; height:48px }
 .boot-screen p { margin: 0; font-size: 13px; }
 .fade-enter-active, .fade-leave-active { transition: opacity .18s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
@@ -358,21 +331,16 @@ provide('navigate', navigate)
 .toast-enter-from, .toast-leave-to { transform: translateY(8px); opacity: 0; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(85, 226, 184, 0); } }
 @keyframes slideIn { from { transform: translateX(20px); opacity: .6; } }
-@media (max-width: 960px) {
-  .app-shell { grid-template-columns: 1fr; }
-  .sidebar { position: static; height: auto; padding: 14px 16px; }
-  .side-brand { padding-bottom: 10px; }
-  .side-role, .side-foot { display: none; }
-  .side-nav { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
-  .side-nav button { width: auto; white-space: nowrap; padding: 8px 12px; }
-  .side-nav svg { display: none; }
-  .topbar { height: 70px; }
-  .topbar-title p { display: none; }
-  .topbar-user div { display: none; }
-  .topbar-user { padding-left: 12px; }
-}
-@media (max-width: 560px) {
-  .content { padding: 16px 12px 40px; }
-  .topbar { padding: 0 14px; }
+@media(max-width:960px) {
+  .app-shell { grid-template-columns:minmax(0,1fr) }
+  .sidebar { display:none; position:fixed; inset:0 auto 0 0; z-index:51; width:270px }
+  .sidebar.open { display:flex; animation:enter .4s var(--curve) }
+  @keyframes enter { from { transform:translateX(-100%) } }
+  .scrim { position:fixed; inset:0; background:#15193855; z-index:50 }
+  .mobile { display:grid; place-items:center; padding:4px }
+  .topbar { height:64px; padding:0 16px; gap:8px }
+  .topbar-user { padding-left:12px }
+  .topbar-user div { display:none }
+  .content { padding:16px 12px 40px }
 }
 </style>

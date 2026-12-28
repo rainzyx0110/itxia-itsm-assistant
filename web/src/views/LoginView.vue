@@ -1,7 +1,21 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api } from '../api'
 import { ROLE_LABELS } from '../format'
+
+import { PhHeadset, PhWrench, PhChartLineUp, PhArrowRight, PhCaretDown, PhShieldCheck } from '@phosphor-icons/vue'
+import CoreArt from '../CoreArt.vue'
+
+const roles = [
+  { user: 'employee', icon: PhHeadset, description: '智能排障与报修' },
+  { user: 'engineer', icon: PhWrench, description: '接单与处理' },
+  { user: 'supervisor', icon: PhChartLineUp, description: '服务效能与调度' }
+]
+const manual = ref(false)
+const more = ref(false)
+const primary = computed(() => roles.map(role => ({ ...role, account: demoAccounts.value.find(a => a.username === role.user) })).filter(r => r.account))
+const others = computed(() => demoAccounts.value.filter(a => !roles.some(r => r.user === a.username)))
+const ready = ref(false)
 
 const emit = defineEmits(['login'])
 const username = ref('')
@@ -49,148 +63,101 @@ onMounted(async () => {
     demoAccounts.value = await api('/auth/demo-accounts')
   } catch {
     demoAccounts.value = []
+  } finally {
+    ready.value = true
   }
 })
 </script>
 
 <template>
-  <div class="login-shell">
-    <section class="login-hero">
-      <div class="hero-brand">
-        <span class="brand-mark">IT</span>
-        <span>IT侠 · 企业服务台</span>
+  <main class="login">
+    <section class="stage">
+      <div class="wordmark"><img src="/favicon.svg" alt="">IT侠<span>企业运维服务台</span></div>
+      <div class="scene">
+        <CoreArt />
+        <h1>让 IT 服务触手可及</h1>
+        <p>员工自助排障，工程师接单，主管跟踪服务进度。</p>
       </div>
-      <div class="hero-copy">
-        <p class="eyebrow">ENTERPRISE ITSM · MULTI-AGENT</p>
-        <h1>让每一次报修，<br>都有迹可循。</h1>
-        <p class="hero-sub">
-          从本地截图 OCR、Wiki 混合检索到工单派单、SLA 计时与 KCS 知识沉淀，
-          覆盖企业 IT 运维的完整闭环。
-        </p>
-        <div class="hero-metrics">
-          <div><strong>3</strong><span>智能体协同</span></div>
-          <div><strong>6</strong><span>核心运维工具</span></div>
-          <div><strong>24×7</strong><span>SLA 精准计时</span></div>
-        </div>
-      </div>
-      <div class="hero-orbit" aria-hidden="true">
-        <div class="orbit orbit-a"><span>排障专家</span></div>
-        <div class="orbit orbit-b"><span>工单专员</span></div>
-        <div class="orbit orbit-c"><span>知识编译</span></div>
-        <div class="orbit-core">IT侠</div>
-      </div>
-      <p class="hero-foot">本地优先 · 数据内网闭环 · Spring AI 2.0 + MCP 2.0</p>
+      <small>ITXIA &nbsp; / &nbsp; ENTERPRISE SERVICE DESK</small>
     </section>
-
-    <section class="login-panel">
-      <div class="panel-inner">
-        <div class="panel-head">
-          <p class="eyebrow">WELCOME BACK</p>
-          <h2>登录运维服务台</h2>
-          <p>使用企业账号登录，或选择演示账号快速进入对应角色工作台。</p>
+    <section class="entry">
+      <div v-if="ready" class="entry-inner fade-up">
+        <h2>欢迎回来</h2>
+        <p>{{ demoAccounts.length && !manual ? '选择演示角色，直接进入对应工作台' : '使用企业账号登录 IT侠 服务台' }}</p>
+        <div v-if="demoAccounts.length" class="switch" role="group" aria-label="登录方式">
+          <button v-for="(tab,i) in ['角色体验','账号登录']" :key="tab" :aria-pressed="manual === !!i" @click="manual = !!i; error = ''">{{ tab }}</button>
         </div>
-
-        <form class="login-form" @submit.prevent="manualLogin">
-          <label>
-            账号
-            <input v-model.trim="username" autocomplete="username" placeholder="例如 employee" maxlength="64" required>
-          </label>
-          <label>
-            密码
-            <input v-model="password" type="password" autocomplete="current-password" placeholder="演示环境由 ITXIA_DEMO_PASSWORD 设置" required>
-          </label>
-          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <button class="primary wide" :disabled="busy">{{ busy ? '正在登录…' : '登录' }}</button>
-        </form>
-
-        <template v-if="demoAccounts.length">
-          <div class="divider"><span>答辩演示 · 一键切换角色</span></div>
-          <div class="demo-grid">
-            <button
-              v-for="account in demoAccounts"
-              :key="account.username"
-              class="demo-account"
-              type="button"
-              :disabled="busy"
-              @click="demoLogin(account)"
-            >
-              <span class="avatar" :class="account.role.toLowerCase()">{{ account.realName.slice(0, 1) }}</span>
-              <span class="demo-meta">
-                <strong>{{ account.realName }}</strong>
-                <small>{{ ROLE_LABELS[account.role] }} · {{ account.username }}</small>
-              </span>
-              <span class="demo-arrow">→</span>
-            </button>
+        <div v-if="!manual && demoAccounts.length" class="role-list">
+          <button v-for="item in primary" :key="item.user" class="entry-role" :class="item.user" :disabled="busy" @click="demoLogin(item.account)">
+            <span class="symbol"><component :is="item.icon" :size="26" weight="duotone"/></span>
+            <span><strong>{{ ROLE_LABELS[item.account.role] }}</strong><small>{{ item.account.realName }} · {{ item.description }}</small></span>
+            <PhArrowRight class="arrow" :size="20"/>
+          </button>
+          <button v-if="others.length" class="more" :aria-expanded="more" @click="more = !more">{{ more ? '收起' : '更多演示账号' }} <PhCaretDown :style="{ transform: more ? 'rotate(180deg)' : '' }"/></button>
+          <div v-if="more" class="others">
+            <button v-for="a in others" :key="a.username" :disabled="busy" @click="demoLogin(a)">{{ a.realName }} · {{ a.username }}</button>
           </div>
-          <p class="demo-note">演示登录仅在 <code>demo</code> profile 下启用，正式部署请关闭该配置。</p>
-        </template>
+        </div>
+        <form v-else @submit.prevent="manualLogin">
+          <label>账号<input v-model.trim="username" autocomplete="username" placeholder="请输入企业账号" maxlength="64" required></label>
+          <label>密码<input v-model="password" type="password" autocomplete="current-password" placeholder="请输入密码" required></label>
+          <button class="btn" :disabled="busy">{{ busy ? '登录中…' : '登录工作台' }}<PhArrowRight/></button>
+        </form>
+        <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
       </div>
+      <div v-else role="status">正在连接服务台…</div>
+      <small class="privacy"><PhShieldCheck :size="16"/> 截图在本地识别，工单操作经你确认后执行</small>
     </section>
-  </div>
+  </main>
 </template>
 
 <style scoped>
-.login-shell { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(420px, .85fr); background: #eef4f3; }
-.login-hero { position: relative; overflow: hidden; padding: clamp(28px, 5vw, 64px); color: #e8f7f2; background: radial-gradient(circle at 85% 20%, rgba(50, 190, 160, .35), transparent 34%), linear-gradient(145deg, #072329 0%, #0c3b3b 56%, #0b4d45 100%); display: flex; flex-direction: column; }
-.login-hero::after { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 44px 44px; pointer-events: none; }
-.hero-brand { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: .04em; position: relative; z-index: 1; }
-.brand-mark { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg, #4ee0b8, #1c8f80); color: #062520; display: grid; place-items: center; font-weight: 900; font-size: 15px; }
-.hero-copy { margin: auto 0; max-width: 620px; position: relative; z-index: 1; }
-.eyebrow { margin: 0 0 14px; font-size: 11px; font-weight: 800; letter-spacing: .16em; color: #63d8bd; }
-.hero-copy h1 { margin: 0 0 22px; font-size: clamp(42px, 5vw, 70px); line-height: 1.08; letter-spacing: -.04em; color: #fff; }
-.hero-sub { max-width: 520px; margin: 0 0 38px; color: #bcded7; font-size: 16px; line-height: 1.85; }
-.hero-metrics { display: flex; gap: 36px; border-top: 1px solid rgba(255,255,255,.13); padding-top: 26px; width: fit-content; }
-.hero-metrics div { display: grid; gap: 4px; }
-.hero-metrics strong { font-size: 28px; color: #77e7c8; letter-spacing: -.03em; }
-.hero-metrics span { font-size: 12px; color: #a5c9c2; }
-.hero-orbit { position: absolute; width: 340px; height: 340px; right: -70px; top: 50%; transform: translateY(-50%); opacity: .9; }
-.orbit { position: absolute; inset: 0; border: 1px dashed rgba(126, 232, 207, .28); border-radius: 50%; animation: spin 30s linear infinite; }
-.orbit span { position: absolute; left: 50%; top: -13px; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px; background: rgba(7, 39, 43, .9); border: 1px solid rgba(108, 224, 198, .4); font-size: 11px; color: #a9ece0; white-space: nowrap; }
-.orbit-b { inset: 46px; animation-duration: 22s; animation-direction: reverse; }
-.orbit-c { inset: 92px; animation-duration: 16s; }
-.orbit-core { position: absolute; inset: 140px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 35% 25%, #63e2c1, #157267); color: #04251f; font-weight: 900; font-size: 20px; box-shadow: 0 0 60px rgba(75, 220, 185, .32); }
-.hero-foot { position: relative; z-index: 1; margin: 0; color: #729f96; font-size: 12px; letter-spacing: .04em; }
-.login-panel { background: #f7faf9; display: grid; place-items: center; padding: 32px; }
-.panel-inner { width: min(440px, 100%); }
-.panel-head h2 { margin: 0 0 8px; font-size: 30px; letter-spacing: -.03em; color: #112e2d; }
-.panel-head p:last-child { margin: 0 0 28px; color: #617976; font-size: 14px; line-height: 1.7; }
-.login-form { display: grid; gap: 16px; }
-.login-form label { display: grid; gap: 7px; color: #284747; font-size: 13px; font-weight: 700; }
-.login-form input { border: 1px solid #c9dbd7; background: #fff; border-radius: 10px; padding: 12px 13px; color: #173331; outline: none; transition: .2s; }
-.login-form input:focus { border-color: #249783; box-shadow: 0 0 0 3px rgba(36, 151, 131, .12); }
-.primary { background: linear-gradient(135deg, #147a6d, #0e5f58); color: #fff; border: 0; border-radius: 10px; padding: 11px 18px; font-weight: 800; cursor: pointer; font: inherit; }
-.primary.wide { width: 100%; padding: 13px 18px; }
-.primary:disabled { opacity: .6; cursor: default; }
-.form-error { margin: 0; padding: 10px 12px; border-radius: 9px; background: #fff0ee; color: #a12a21; font-size: 13px; }
-.divider { display: flex; align-items: center; gap: 12px; margin: 26px 0 16px; color: #849b96; font-size: 12px; }
-.divider::before, .divider::after { content: ""; height: 1px; background: #d8e5e1; flex: 1; }
-.demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.demo-account { display: flex; align-items: center; gap: 10px; padding: 10px; background: #fff; border: 1px solid #d5e4df; border-radius: 12px; cursor: pointer; text-align: left; transition: .18s; font: inherit; color: inherit; }
-.demo-account:hover:not(:disabled) { border-color: #35a18e; transform: translateY(-1px); box-shadow: 0 8px 22px rgba(19, 83, 75, .1); }
-.demo-account:disabled { opacity: .6; }
-.avatar { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 900; background: #d9ebe6; color: #0c665a; }
-.avatar.engineer { background: #e0e9ff; color: #2f55ae; }
-.avatar.supervisor { background: #f3e3c9; color: #87520a; }
-.demo-meta { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.demo-meta strong { font-size: 13px; }
-.demo-meta small { font-size: 11px; color: #748985; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.demo-arrow { color: #7f9b95; }
-.demo-note { margin: 16px 0 0; color: #869a96; font-size: 11px; line-height: 1.6; }
-.demo-note code { background: #e7f0ed; padding: 1px 5px; border-radius: 4px; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (max-width: 980px) {
-  .login-shell { grid-template-columns: 1fr; }
-  .login-hero { min-height: 320px; padding: 34px 28px; }
-  .hero-orbit { display: none; }
-  .hero-copy { margin-top: 48px; }
-  .hero-copy h1 { font-size: 38px; }
-  .hero-sub { margin-bottom: 22px; }
-  .hero-metrics { padding-top: 18px; }
-  .login-panel { padding: 38px 22px; }
-}
-@media (max-width: 560px) {
-  .demo-grid { grid-template-columns: 1fr; }
-  .hero-metrics { gap: 20px; }
-  .hero-metrics strong { font-size: 22px; }
+.login { min-height:100dvh; display:grid; grid-template-columns: 54% 1fr; background:white; }
+.stage { position:relative; display:grid; place-items:center; padding:96px 32px; background:#eff1ff; overflow:hidden; isolation:isolate }
+.stage::before { content:""; position:absolute; inset:0; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle fill='%23929ce7' r='1' cx='1' cy='1'/%3E%3C/svg%3E");opacity:.34;z-index:-1;mask-image:radial-gradient(ellipse at center,black,transparent 82%) }
+.stage::after { content:""; position:absolute; width:60%; height:38%; background:#c4caff; filter:blur(100px); z-index:-2; border-radius:50%; top:24% }
+.wordmark, .stage > small { position:absolute; left:7%; }
+.wordmark { top:40px; display:flex; align-items:center; font-size:24px; font-weight:700; gap:12px }
+.wordmark img { width:40px }
+.wordmark span { padding-left:16px; border-left:1px solid #c5c9e1; font-size:14px; color:#515775; font-weight:500 }
+.stage > small,.privacy { bottom:32px; color:#717998; font-size:12px; letter-spacing:.08em }
+.scene { width:min(100%,690px); text-align:center }
+.scene svg { max-height:52vh }
+.scene h1 { font-size:clamp(30px,3.3vw,48px); margin:16px auto; letter-spacing:-.04em }
+.scene p,.entry-inner > p { color:var(--muted); font-size:16px; margin:0 }
+.entry { position:relative; display:grid; place-items:center; padding:80px 32px 96px }
+.entry-inner { width:min(100%,400px) }
+.entry-inner h2 { font-size:36px; margin:0 0 8px }
+.switch { display:flex; background:#f3f4f9; padding:4px; border-radius:12px; margin:32px 0 24px }
+button { cursor:pointer; border:0; background:transparent; font-size:14px }
+.switch button { flex:1; border-radius:8px; padding:8px; color:var(--muted) }
+.switch [aria-pressed=true] { background:#fff; color:var(--teal); font-weight:600; box-shadow:0 2px 6px #2b306214 }
+.role-list,form { display:grid; gap:12px }
+.entry-role { display:flex; align-items:center; gap:16px; padding:16px; text-align:left; border:1px solid var(--line); border-radius:16px; transition:transform .5s var(--curve),border-color .3s var(--curve),box-shadow .3s var(--curve) }
+.symbol { display:grid; place-items:center; width:48px; height:48px; background:#eceaff; color:#563cf4; border-radius:12px }
+.engineer .symbol { background:#e4f3ff; color:#236ee7 }
+.supervisor .symbol { background:#def9f5; color:#058578 }
+.entry-role strong { font-size:16px; font-weight:600 }
+.entry-role small { display:block; margin-top:4px; font-size:12px; color:var(--muted) }
+.arrow { margin-left:auto; margin-right:8px; color:#939bb2 }
+.entry-role:hover,.entry-role:focus-visible { transform:translateY(-2px); border-color:#8a7aff; box-shadow:0 8px 24px #482bd913 }
+.entry-role:hover .arrow,.more:hover { color:var(--teal) }
+.more,.privacy { display:flex; align-items:center; justify-content:center; gap:8px; color:var(--muted); margin-top:12px }
+.privacy { position:absolute; letter-spacing:0; bottom:32px }
+.others { display:flex; flex-wrap:wrap; gap:8px; justify-content:center }
+.others button { padding:8px 12px; border-radius:8px; background:var(--slate-soft); font-size:12px }
+.others button:hover { color:var(--teal); background:var(--teal-soft) }
+form { gap:24px; margin-top:32px; font-size:14px }
+form input { margin-top:8px; padding:12px }
+form button { height:48px }
+@media(max-width:820px){
+  .login { grid-template-columns:1fr; grid-template-rows:auto 1fr }
+  .stage { padding:24px; display:flex; justify-content:space-between; min-height:96px }
+  .wordmark { position:static }
+  .scene { width:120px; margin:-16px 0 }
+  .scene h1,.scene p,.stage>small,.wordmark span { display:none }
+  .entry { padding:32px 24px 80px }
+  .entry-inner h2 { font-size:30px }
+  .entry-inner > p { font-size:14px }
 }
 </style>

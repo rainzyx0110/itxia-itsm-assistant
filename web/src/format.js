@@ -39,6 +39,8 @@ export const INTENT_LABELS = {
 }
 export const OUTCOME_LABELS = {
   SELF_RESOLVED: '自助解决',
+  SILENT: '未反馈',
+  UNVERIFIED: '历史未核实',
   TICKET_CREATED: '已转报修'
 }
 export const ASSET_STATUS_LABELS = {
