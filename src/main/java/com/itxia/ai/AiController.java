@@ -23,9 +23,16 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequestMapping("/api/ai")
 class AiController {
     private final AiChatService chat;
+    private final TroubleshootAgent troubleshootAgent;
+
+    @GetMapping("/model-status")
+    Result<Map<String, String>> modelStatus() {
+        return Result.ok(Map.of("lastTroubleshoot", troubleshootAgent.modelStatus()));
+    }
     private final ConversationService conversations;
 
-    AiController(AiChatService chat, ConversationService conversations) {
+    AiController(AiChatService chat, ConversationService conversations, TroubleshootAgent troubleshootAgent) {
+        this.troubleshootAgent = troubleshootAgent;
         this.chat = chat;
         this.conversations = conversations;
     }

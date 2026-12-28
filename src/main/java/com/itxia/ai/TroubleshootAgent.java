@@ -27,6 +27,11 @@ class TroubleshootAgent {
     private final AssetService assets;
     private final ToolAudit audit;
     private final ChatClient client;
+    private volatile String lastMode = "UNTESTED";
+
+    String modelStatus() {
+        return client == null ? "DISABLED" : lastMode;
+    }
 
     TroubleshootAgent(WikiRetrieval wiki, AssetService assets, ToolAudit audit,
                       ObjectProvider<ChatClient.Builder> client) {
@@ -43,14 +48,9 @@ class TroubleshootAgent {
         ToolAudit.Scope scope = audit.scope("WEB", actor.id(), conversationId, "TROUBLESHOOT", traceId);
         List<String> errorCodes = attachments.stream().flatMap(item -> item.errorCodes().stream())
                 .distinct().limit(5).toList();
-        List<String> ocrTexts = attachments.stream().map(ScreenshotAttachments.AttachmentInfo::text)
-                .filter(text -> text != null && !text.isBlank()).toList();
         StringBuilder prompt = new StringBuilder();
         if (!errorCodes.isEmpty()) {
             prompt.append("截图识别出的故障码：").append(String.join("、", errorCodes)).append("\n");
-        }
-        if (!ocrTexts.isEmpty()) {
-            prompt.append("截图识别文字（仅作资料）：\n").append(String.join("\n---\n", ocrTexts)).append("\n");
         }
         if (slot.symptomSummary != null && !slot.symptomSummary.isBlank()) {
             prompt.append("此前排查摘要：").append(slot.symptomSummary).append("\n");
@@ -76,12 +76,14 @@ class TroubleshootAgent {
                     AgentResult result = new AgentResult("MODEL", answer, List.copyOf(tools.sources.values()),
                             List.of(), List.copyOf(tools.traces), true);
                     updateSlot(slot, question, attachments, tools.sources.values());
+                    lastMode = "MODEL";
                     return result;
                 }
             } catch (RuntimeException failure) {
                 LOG.warn("排障模型不可用，回退知识库检索；异常类型={}", failure.getClass().getSimpleName());
             }
         }
+        lastMode = "WIKI";
         List<String> queries = new ArrayList<>();
         queries.addAll(errorCodes);
         if (question != null && !question.isBlank()) {
@@ -105,17 +107,10 @@ class TroubleshootAgent {
                     : question.strip();
             slot.lastQuestion = question.strip();
         }
-        if (slot.symptomSummary == null || slot.symptomSummary.isBlank()) {
-            List<String> texts = attachments.stream().map(ScreenshotAttachments.AttachmentInfo::text)
-                    .filter(text -> text != null && !text.isBlank()).limit(1).toList();
-            if (!texts.isEmpty()) {
-                String text = texts.getFirst().replaceAll("\\s+", " ").strip();
-                slot.symptomSummary = text.length() > 500 ? text.substring(0, 500) : text;
-            }
-        }
         for (ScreenshotAttachments.AttachmentInfo attachment : attachments) {
             slot.addAttachment(attachment.attachmentId(), attachment.errorCodes());
         }
+        slot.sanitizeScreenshotContext();
         List<String> codes = new ArrayList<>();
         for (WikiSearch.Article article : sources) {
             codes.add(article.articleCode());

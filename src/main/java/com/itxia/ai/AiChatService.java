@@ -44,8 +44,8 @@ public class AiChatService {
         List<ScreenshotAttachments.AttachmentInfo> attachmentInfos = ids.isEmpty() ? List.of()
                 : attachments.infos(actor.id(), ids);
         if (message.isBlank() && attachmentInfos.stream().allMatch(info ->
-                info.errorCodes().isEmpty() && (info.text() == null || info.text().isBlank()))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "未识别到故障码或文字，请补充故障描述");
+                info.errorCodes().isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "未识别到故障码，请手动补充故障描述，识别原文仅供本地查看");
         }
         ConversationService.ConversationRow conversation = conversations.ensure(actor.id(),
                 input.conversationId(), message);

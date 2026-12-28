@@ -27,13 +27,30 @@
 - **截图 OCR 排障**：本地 RapidOCR（只监听环回地址）提取错误码；截图与完整识别文字留在本机，仅错误码注入模型上下文。
 - **三角色 Web 门户**：员工 AI 助手 / 我的工单 / 自助知识库 / 设备台账；工程师工作台；主管 ECharts 效能大屏 / 派单调度台 / Wiki Diff 审核台 / 台账管理 / SLA 配置 / AI 与 MCP 审计中心。
 - **MCP Streamable HTTP Server `/mcp`**：7 个工具 + `wiki://index`、`wiki://article/{code}` 资源；外部令牌 SHA-256 存库，写工具强制 `confirmed=true` + `idempotencyKey`，调用统一写入审计。
-- **演示数据**：3 个部门、6 个账号、12 台设备、15 篇 SOP、20 张历史工单、30 个 AI 排障会话（18 个自助解决，演示自助拦截率 60%）。
+- **演示数据**：3 个部门、6 个业务账号和 1 个演示管理员、12 台设备、15 篇 SOP、20 张历史工单、30 个 AI 排障会话（18 个自助解决，演示自助解决率 60%）。
 
 > 外部 Chat / Embedding / RapidOCR 均为可选增强：没有模型密钥时系统使用确定性路由、Wiki 检索与本地工具编排完成完整演示；启用 `vector` 时使用 Qdrant；启用 `ocr` 时使用本地 RapidOCR 服务。Redis 不可用时催单冷却自动回退到 MySQL 时间线校验。
 
 ---
 
 ## 快速启动
+
+### 本地答辩模式
+
+需安装 Docker Compose（支持 `!override`）、Java 21、Maven、Node.js、Python 3.12、uv 和 curl。以下脚本适用于 macOS / Linux。首次准备会下载 [Xenova 的 BGE 小型中文 ONNX 模型](https://huggingface.co/Xenova/bge-small-zh-v1.5)，用于本地 512 维向量检索。更新后端后请重新打包。
+
+```bash
+./scripts/prepare-demo.sh
+python3 scripts/demo.py start --full --model-env /path/to/private/model.env
+```
+
+- 打开 [本地服务台](http://127.0.0.1:18601/)，后端端口为 18600。另开终端运行 `python3 scripts/demo.py status` 检查 API 和网页。侧栏显示本次启动以来最近一次排障使用的模式。选择员工并点击「网络连接」，看到「模型推理」和带版本的知识引用，即可确认本次调用成功。
+- 私有文件使用 `MODEL_BASE_URL`、`MODEL_NAME`、`MODEL_API_KEY`，也支持 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`DEEPSEEK_API_KEY`。默认用带随机令牌的环回适配器，通过 curl 将同步聊天请求转给配置的 HTTPS 服务，地址末尾追加 `/chat/completions`。需联网且模型支持工具调用。适配器不提供上游流式转发。兼容 Spring AI 的服务可用 `--direct` 跳过适配器。省略模型文件时默认走本地知识库。省略 `--full` 时不启动 OCR 和向量服务。
+- 截图及 OCR 全文由本地服务保存。未提取到有效故障码时，需要手动补充描述。手动输入的文字、模型调用的工具返回值（如知识库内容和本人设备信息）会参与模型推理，答辩请用演示数据。
+- 按 Ctrl+C 停止应用，然后执行 `python3 scripts/demo.py down` 停止演示容器并保留数据。演示和测试共用本机端口，切换前先停止上一组。不要删除 `data/demo-password`，它与持久化的演示账号对应。
+- 回归测试使用另一组 Docker 数据卷。把启动命令加上 `--test`，另开终端执行 `python3 scripts/demo.py verify`，仅调用 18610 测试后端。测试会创建和修改测试数据。测试后按 Ctrl+C，再运行 `python3 scripts/demo.py down --test`。
+
+### 手动启动
 
 需要 Java 21、Maven 3.9+、Docker Compose、Node 22.12+（或兼容 Vite 7 的更高版本）。
 
@@ -77,11 +94,11 @@ npm run dev
 | `supervisor` | 王经理 | 运维主管 | 全部工单、SLA 看板、知识审核、审计与配置 |
 | `qianyu` | 系统管理员 | 运维主管 | 本机演示默认管理员；默认密码 `123456`，可用 `ITXIA_DEMO_ADMIN_USERNAME` / `ITXIA_DEMO_ADMIN_PASSWORD` 覆盖 |
 
-登录页会读取 `/api/auth/demo-accounts` 展示「一键切换演示账号」面板；该免密入口只在 `demo` profile 下注册并受 `itxia.demo-login-enabled` 控制，正式部署不要启用 `demo` profile。
+登录页会读取 `/api/auth/demo-accounts` 展示「角色体验」面板；该免密入口只在 `demo` profile 下注册并受 `itxia.demo-login-enabled` 控制，设置 `ITXIA_DEMO_LOGIN_ENABLED=false` 可关闭两个免密接口。正式部署不要启用 `demo` profile。
 
 ### 五步演示剧本
 
-1. 用 `employee` 登录 → **IT侠助手** → 输入 `公司 VPN 连不上，怎么排查？`（或拖入报错截图）。观察 Agent 路由徽章、工具调用明细、引用词条和版本。
+1. 用 `employee` 登录 → **智能排障** → 输入 `公司 VPN 连不上，怎么排查？`（或拖入报错截图）。观察 Agent 路由徽章、工具调用明细、引用词条和版本。
 2. 点击 **未解决 · 一键转报修**（或继续回复“按步骤处理后还是不行，帮我报修”）。确认卡片自动带入设备、分类、SLA 优先级、已排查词条、OCR 错误码与截图；核对后点击 **确认提交工单**。
 3. 用 `engineer` 登录 → **工单工作台** → 开始处理 → 挂起待补充（SLA 暂停）→ 结单并勾选沉淀知识库。用 `employee` 补充信息后 SLA 自动恢复。
 4. 用 `supervisor` 登录 → **Wiki 审核台** 查看 AI 变更说明与左右 Diff → 批准发布；再回员工端提问，回答会引用新版本。
@@ -136,7 +153,8 @@ npm run dev
 | `POST /api/ai/chat/stream` | SSE 版（`routing` / `tool_call` / `token` / `action_card` / `done`） |
 | `POST /api/ai/actions/{token}/confirm` / `cancel` | HITL 确认或取消，确认体可覆盖卡片字段 |
 | `GET /api/ai/conversations`、`GET/DELETE /api/ai/conversations/{id}` | 历史会话、消息与上下文槽位 |
-| `POST /api/ai/conversations/{id}/outcome` | `SELF_RESOLVED` / `TICKET_CREATED`，用于自助拦截率口径 |
+| `GET /api/ai/model-status` | 最近一次排障模式，未调用时为 UNTESTED，未启用时为 DISABLED |
+| `POST /api/ai/conversations/{id}/outcome` | 仅接受员工确认 `SELF_RESOLVED`，转单结果由系统关联工单后写入 |
 | `POST /api/ai/troubleshoot` | 兼容原单轮排障接口（`mode=MODEL/WIKI`） |
 | `POST /api/attachments/upload` | 上传 PNG/JPEG 截图，返回 `{attachmentId,status,text,errorCodes}` |
 | `GET /api/kb/articles?q=&category=`、`GET /api/kb/articles/{code}` | 已发布词条混合检索与正文 |
@@ -263,6 +281,7 @@ com.itxia
 | `V4__seed_demo_device.sql` | 初始演示设备 |
 | `V5__workflow_extensions.sql` | 催单升级、KCS 来源工单、OCR 状态、HITL 动作令牌、幂等记录、系统设置 |
 | `V6__seed_full_knowledge_base.sql` | 补齐 15 篇企业 SOP 词条 |
+| `V7__distinguish_legacy_outcomes.sql` | 非预置的旧自助结果标记为 UNVERIFIED，不计入确认解决数 |
 
 演示历史工单、设备与 30 个 AI 会话由 `demo` profile 的 `DemoData` 启动器幂等写入（只在无 `IT-DEMO-*`/`demo-conv-*` 数据时执行）。
 

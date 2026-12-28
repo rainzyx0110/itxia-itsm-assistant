@@ -25,7 +25,7 @@ public class ScreenshotAttachments {
     private static final long MAX_PIXELS = 10_000_000;
     private static final Pattern ERROR_CODE = Pattern.compile(
             "(?i)\\b0x\\h*[0-9a-f]{4,8}\\b|\\bERR_[A-Z][A-Z0-9_]{3,63}\\b"
-                    + "|\\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){2,7}\\b");
+                    + "|\\b(?:IRQL_NOT_LESS_OR_EQUAL|PAGE_FAULT_IN_NONPAGED_AREA|KERNEL_SECURITY_CHECK_FAILURE|INACCESSIBLE_BOOT_DEVICE|CRITICAL_PROCESS_DIED|SYSTEM_SERVICE_EXCEPTION)\\b");
 
     private final JdbcClient jdbc;
     private final Path storage;
@@ -74,7 +74,7 @@ public class ScreenshotAttachments {
                 """).param("id", attachmentId).param("user", user).query(InfoRow.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "截图不存在"));
         String text = row.ocrText() == null ? "" : row.ocrText();
-        return new AttachmentInfo(row.id(), row.fileName(), row.ocrStatus(), text, codes(text));
+        return new AttachmentInfo(row.id(), codes(text));
     }
 
     public List<AttachmentInfo> infos(long user, List<Long> ids) {
@@ -141,7 +141,7 @@ public class ScreenshotAttachments {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "无法读取截图，请上传有效的 PNG 或 JPEG 文件");
     }
 
-    private static List<String> codes(String text) {
+    public static List<String> codes(String text) {
         return ERROR_CODE.matcher(text).results()
                 .map(match -> match.group().replaceAll("\\h+", "").toUpperCase(Locale.ROOT))
                 .map(code -> code.startsWith("0X") ? "0x" + code.substring(2) : code)
@@ -159,6 +159,6 @@ public class ScreenshotAttachments {
 
     record OcrResult(String status, String text) {}
     public record Upload(long attachmentId, String status, String text, List<String> errorCodes) {}
-    public record AttachmentInfo(long attachmentId, String fileName, String status, String text, List<String> errorCodes) {}
+    public record AttachmentInfo(long attachmentId, List<String> errorCodes) {}
     record InfoRow(long id, String fileName, String ocrText, String ocrStatus) {}
 }

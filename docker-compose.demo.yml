@@ -1,0 +1,7 @@
+services:
+  mysql:
+    ports: !override ["127.0.0.1:18706:3306"]
+  redis:
+    ports: !override ["127.0.0.1:18709:6379"]
+  qdrant:
+    ports: !override ["127.0.0.1:18733:6333"]

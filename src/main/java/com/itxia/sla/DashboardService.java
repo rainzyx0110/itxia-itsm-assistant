@@ -56,6 +56,10 @@ public class DashboardService {
                 SELECT COUNT(*) FROM ai_conversation WHERE deleted = FALSE AND has_troubleshoot = TRUE
                   AND troubleshoot_outcome = 'SELF_RESOLVED'
                 """);
+        long silent = count("""
+                SELECT COUNT(*) FROM ai_conversation WHERE deleted = FALSE AND has_troubleshoot = TRUE
+                  AND troubleshoot_outcome = 'SILENT'
+                """);
         long responseTotal = count("""
                 SELECT COUNT(*) FROM ticket_order WHERE deleted = FALSE AND response_sla_met IS NOT NULL
                 """);
@@ -89,7 +93,7 @@ public class DashboardService {
                 SELECT COUNT(*) FROM ticket_order WHERE deleted = FALSE AND reopen_count > 0
                 """);
         Overview overview = new Overview(total, open, pending, inProgress, waiting, resolved, closed, today,
-                escalated, breached, troubleshootSessions, selfResolved,
+                escalated, breached, troubleshootSessions, selfResolved, silent,
                 percent(selfResolved, troubleshootSessions), responseTotal, responseMet,
                 percent(responseMet, responseTotal), resolveTotal, resolveMet, percent(resolveMet, resolveTotal),
                 round(mtta), round(mttr), percent(reopened, resolvedOrClosed), round(avgRating), reviewCount);
@@ -130,11 +134,11 @@ public class DashboardService {
                 """);
         Map<String, Long> ai = dayCounts("""
                 SELECT DATE_FORMAT(created_at, '%Y-%m-%d') day, COUNT(*) value FROM ai_conversation
-                WHERE deleted = FALSE AND created_at >= DATE_SUB(CURRENT_DATE, INTERVAL 13 DAY) GROUP BY day
+                WHERE deleted = FALSE AND has_troubleshoot = TRUE AND created_at >= DATE_SUB(CURRENT_DATE, INTERVAL 13 DAY) GROUP BY day
                 """);
         Map<String, Long> self = dayCounts("""
                 SELECT DATE_FORMAT(created_at, '%Y-%m-%d') day, COUNT(*) value FROM ai_conversation
-                WHERE deleted = FALSE AND troubleshoot_outcome = 'SELF_RESOLVED'
+                WHERE deleted = FALSE AND has_troubleshoot = TRUE AND troubleshoot_outcome = 'SELF_RESOLVED'
                   AND created_at >= DATE_SUB(CURRENT_DATE, INTERVAL 13 DAY) GROUP BY day
                 """);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
@@ -203,7 +207,7 @@ public class DashboardService {
     public record Overview(long totalTickets, long openTickets, long pendingAssign, long inProgress,
                            long waitingUser, long resolvedPending, long closedTickets, long todayTickets,
                            long escalatedTickets, long breachedTickets, long troubleshootSessions,
-                           long selfResolvedSessions, double selfServiceRate, long responseSlaTotal,
+                           long selfResolvedSessions, long silentSessions, double selfServiceRate, long responseSlaTotal,
                            long responseSlaMet, double responseSlaRate, long resolveSlaTotal,
                            long resolveSlaMet, double resolveSlaRate, double mttaSeconds, double mttrSeconds,
                            double reopenRate, double avgRating, long reviewCount) {

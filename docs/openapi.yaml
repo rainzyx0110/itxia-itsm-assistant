@@ -623,6 +623,12 @@ paths:
       operationId: notificationStream
       responses:
         '200': {description: SSE 通知流}
+  /api/ai/model-status:
+    get:
+      summary: 本次服务进程最近一次排障响应模式
+      responses:
+        '200':
+          description: lastTroubleshoot 取值为 MODEL、WIKI、UNTESTED 或 DISABLED
   /api/ai/chat:
     post:
       operationId: agentChat
@@ -685,7 +691,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, required: [outcome], properties: {outcome: {enum: [SELF_RESOLVED, TICKET_CREATED]}}}
+            schema: {type: object, required: [outcome], properties: {outcome: {enum: [SELF_RESOLVED]}}}
       responses:
         '200': {description: 标记自助排障结果}
   /api/kb/articles/{code}/feedback:

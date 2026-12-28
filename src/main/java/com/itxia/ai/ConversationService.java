@@ -1,6 +1,7 @@
 package com.itxia.ai;
 
 import com.itxia.common.Json;
+import com.itxia.attachment.ScreenshotAttachments;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -55,7 +56,9 @@ public class ConversationService {
             return new Slot();
         }
         try {
-            return json.read(row.contextSlotJson(), Slot.class);
+            Slot slot = json.read(row.contextSlotJson(), Slot.class);
+            slot.sanitizeScreenshotContext();
+            return slot;
         } catch (RuntimeException invalid) {
             return new Slot();
         }
@@ -126,17 +129,18 @@ public class ConversationService {
 
     @Transactional
     public void markOutcome(String conversationId, long userId, String outcome) {
-        if (!List.of("SELF_RESOLVED", "TICKET_CREATED").contains(outcome)) {
+        if (!"SELF_RESOLVED".equals(outcome)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "会话结果无效");
         }
-        ConversationRow row = find(conversationId, userId);
-        if (!row.hasTroubleshoot()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "该会话没有排障记录");
-        }
-        jdbc.sql("""
+        find(conversationId, userId);
+        int changed = jdbc.sql("""
                 UPDATE ai_conversation SET troubleshoot_outcome = :outcome, last_active_at = CURRENT_TIMESTAMP(6)
-                WHERE conversation_id = :id
-                """).param("outcome", outcome).param("id", conversationId).update();
+                WHERE conversation_id = :id AND user_id = :user AND has_troubleshoot = TRUE
+                  AND linked_ticket_id IS NULL AND deleted = FALSE
+                """).param("outcome", outcome).param("user", userId).param("id", conversationId).update();
+        if (changed == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "仅未转工单的排障会话可以确认解决");
+        }
     }
 
     @Transactional
@@ -149,7 +153,9 @@ public class ConversationService {
 
     private void touch(String conversationId) {
         jdbc.sql("""
-                UPDATE ai_conversation SET last_active_at = CURRENT_TIMESTAMP(6) WHERE conversation_id = :id
+                UPDATE ai_conversation SET last_active_at = CURRENT_TIMESTAMP(6),
+                    troubleshoot_outcome = NULLIF(troubleshoot_outcome, 'SILENT')
+                WHERE conversation_id = :id
                 """).param("id", conversationId).update();
     }
 
@@ -157,7 +163,7 @@ public class ConversationService {
     @Transactional
     public void settleSilentTroubleshoot() {
         jdbc.sql("""
-                UPDATE ai_conversation SET troubleshoot_outcome = 'SELF_RESOLVED'
+                UPDATE ai_conversation SET troubleshoot_outcome = 'SILENT'
                 WHERE deleted = FALSE AND has_troubleshoot = TRUE AND troubleshoot_outcome IS NULL
                   AND linked_ticket_id IS NULL AND last_active_at < DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 30 MINUTE)
                 """).update();
@@ -173,6 +179,17 @@ public class ConversationService {
         public int troubleshootingRounds;
         public String lastTicketNo;
         public String lastQuestion;
+
+        // Older slots could contain raw OCR in symptomSummary. Only trust typed text and validated codes.
+        void sanitizeScreenshotContext() {
+            if (uploadedAttachmentIds.isEmpty() && ocrExtracts.isEmpty()) return;
+            ocrExtracts = new ArrayList<>(ocrExtracts.stream()
+                    .filter(code -> ScreenshotAttachments.codes(code).equals(List.of(code)))
+                    .distinct().limit(15).toList());
+            symptomSummary = lastQuestion != null && !lastQuestion.isBlank()
+                    ? lastQuestion.substring(0, Math.min(500, lastQuestion.length()))
+                    : "故障截图" + (ocrExtracts.isEmpty() ? "" : "：" + String.join("、", ocrExtracts));
+        }
 
         public void addCodes(List<String> codes) {
             for (String code : codes) {

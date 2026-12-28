@@ -1,5 +1,5 @@
 server.address: 127.0.0.1
 itxia:
-  demo-login-enabled: true
+  demo-login-enabled: ${ITXIA_DEMO_LOGIN_ENABLED:true}
   demo-admin-username: ${ITXIA_DEMO_ADMIN_USERNAME:qianyu}
   demo-admin-password: ${ITXIA_DEMO_ADMIN_PASSWORD:123456}
