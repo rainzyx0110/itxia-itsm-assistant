@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, uploadScreenshot } from '../api'
 import {
   CATEGORY_LABELS, INTENT_LABELS, OUTCOME_LABELS, PRIORITY_LABELS, STATUS_COLORS, STATUS_LABELS,
@@ -15,7 +15,10 @@ const refreshStatus = inject('refreshStatus')
 const closeMenu = inject('closeMenu')
 const markdown = new MarkdownIt({ html: false, breaks: true })
 markdown.disable(['image','link','autolink'])
-const props = defineProps({ session: { type: Object, required: true } })
+const props = defineProps({
+  session: { type: Object, required: true },
+  visible: { type: Boolean, required: true }
+})
 const notifyRefresh = inject('notifyRefresh', () => {})
 const flash = inject('flash', () => {})
 const navigate = inject('navigate', () => {})
@@ -352,6 +355,15 @@ onMounted(async () => {
   await Promise.all([loadConversations(), loadSideInfo()])
 })
 
+watch(() => props.visible, visible => {
+  if (visible) {
+    loadSideInfo()
+  } else {
+    info.value?.close()
+    dragging.value = false
+  }
+})
+
 onBeforeUnmount(() => {
   clearPreviews()
   if (previewUrl) URL.revokeObjectURL(previewUrl)
@@ -359,9 +371,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="assistant-layout fade-up">
-    <Teleport to="#history">
-      <aside class="conversation-rail">
+  <div v-show="visible" class="assistant-layout fade-up">
+    <Teleport defer to="#history">
+      <aside v-show="visible" class="conversation-rail">
       <button class="new-session-btn" :disabled="sending || uploading" @click="resetChat"><PhPlus :size="18"/>新建会话</button>
       <div class="rail-head">历史会话</div>
       <div v-if="loadingConversations" class="loading-row"><span class="spinner dark"></span>加载中</div>
@@ -381,8 +393,8 @@ onBeforeUnmount(() => {
       </div>
     </aside>
     </Teleport>
-    <Teleport to="#actions">
-      <button class="context-button" aria-label="查看我的设备和工单" @click="info.showModal()"><PhSidebarSimple :size="19"/><span>设备与工单</span></button>
+    <Teleport defer to="#actions">
+      <button v-show="visible" class="context-button" aria-label="查看我的设备和工单" @click="info.showModal()"><PhSidebarSimple :size="19"/><span>设备与工单</span></button>
     </Teleport>
     <section class="chat-panel" :class="{ fresh: !messages.length }" @dragover.prevent="dragging = true"
              @dragleave.prevent="!$event.currentTarget.contains($event.relatedTarget) && (dragging = false)" @drop.prevent="onDrop">

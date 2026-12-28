@@ -3,15 +3,15 @@ import { defineAsyncComponent, computed, onBeforeUnmount, onMounted, provide, re
 import { api, setToken, setUnauthorizedHandler } from './api'
 import { ROLE_LABELS, dateTime, timeAgo } from './format'
 import LoginView from './views/LoginView.vue'
+import AssistantView from './views/AssistantView.vue'
+import TicketsView from './views/TicketsView.vue'
+import KnowledgeView from './views/KnowledgeView.vue'
+import AssetsView from './views/AssetsView.vue'
 import { PhSparkle, PhTicket, PhBookOpenText, PhDesktop, PhChartLineUp, PhTreeStructure,
   PhFiles, PhShieldCheck, PhSlidersHorizontal, PhList, PhX, PhSignOut, PhBell } from '@phosphor-icons/vue'
 
-const AssistantView = defineAsyncComponent(() => import('./views/AssistantView.vue'))
-const TicketsView = defineAsyncComponent(() => import('./views/TicketsView.vue'))
 const DashboardView = defineAsyncComponent(() => import('./views/DashboardView.vue'))
-const KnowledgeView = defineAsyncComponent(() => import('./views/KnowledgeView.vue'))
 const ReviewView = defineAsyncComponent(() => import('./views/ReviewView.vue'))
-const AssetsView = defineAsyncComponent(() => import('./views/AssetsView.vue'))
 const DispatchView = defineAsyncComponent(() => import('./views/DispatchView.vue'))
 const AuditView = defineAsyncComponent(() => import('./views/AuditView.vue'))
 const SettingsView = defineAsyncComponent(() => import('./views/SettingsView.vue'))
@@ -52,7 +52,6 @@ const navCatalog = [
 ]
 
 const viewMap = {
-  assistant: AssistantView,
   tickets: TicketsView,
   knowledge: KnowledgeView,
   dashboard: DashboardView,
@@ -75,7 +74,7 @@ const activeMeta = computed(() => {
     navCatalog.find((item) => item.key === active.value) || navCatalog[0]
 })
 
-const activeComponent = computed(() => viewMap[active.value] || AssistantView)
+const showingAssistant = computed(() => active.value === 'assistant')
 const roleTone = computed(() => (session.value?.role || 'EMPLOYEE').toLowerCase())
 
 function defaultPage(role) {
@@ -104,9 +103,13 @@ function logout() {
 }
 
 function navigate(key) {
+  if (!navItems.value.some(item => item.key === key)) return
   menu.value = false
-  active.value = key
   showNotifications.value = false
+  if (key !== active.value) {
+    active.value = key
+    window.scrollTo(0, 0)
+  }
 }
 
 function flash(message) {
@@ -228,8 +231,11 @@ provide('navigate', navigate)
           <div><strong>{{ session.realName }}</strong><small>{{ ROLE_LABELS[session.role] }}</small></div>
         </div>
       </header>
-      <main class="content" :class="{ chat: active === 'assistant' }">
-        <component :is="activeComponent" :session="session" :key="active" />
+      <main class="content" :class="{ chat: showingAssistant }">
+        <!-- Keep drafts and in-flight replies scoped to this employee session. -->
+        <AssistantView v-if="session.role === 'EMPLOYEE'" :key="session.userId"
+                       :session="session" :visible="showingAssistant" />
+        <component v-if="!showingAssistant" :is="viewMap[active]" :session="session" :key="active" />
       </main>
     </div>
 
