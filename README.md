@@ -198,6 +198,8 @@ Embedding 与 Chat 端点解耦。同步任务按 MySQL 已发布版本补齐/�
 
 ### 本地截图 OCR
 
+[下载 7 张模拟故障截图并查看预期识别结果](docs/ocr-samples/) · 软件安装、DNS、VPN、打印机、浏览器证书、系统蓝屏和无错误码的账号锁定。
+
 ```bash
 python3 -m venv services/ocr/.venv
 services/ocr/.venv/bin/pip install -r services/ocr/requirements.txt
