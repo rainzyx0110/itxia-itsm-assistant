@@ -22,6 +22,18 @@ public interface WikiSearch {
             """)
     List<ArticleSummary> search(@Param("query") String query, @Param("category") String category);
 
+    // code is a canonical, allowlisted token. Underscores are literal, not LIKE wildcards.
+    @Select("""
+            SELECT article_code, title, category, symptom_summary, current_version
+            FROM kb_article WHERE status = 'PUBLISHED' AND deleted = FALSE
+              AND (#{category} = '' OR category = #{category})
+              AND REGEXP_LIKE(CONCAT_WS(' ', title, symptom_summary, content_md),
+                              CONCAT('(^|[^A-Za-z0-9_])', #{code}, '([^A-Za-z0-9_]|$)'), 'i')
+            ORDER BY (LOCATE(#{code}, title) > 0) DESC, (LOCATE(#{code}, symptom_summary) > 0) DESC, article_code
+            LIMIT 5
+            """)
+    List<ArticleSummary> searchFaultCode(@Param("code") String code, @Param("category") String category);
+
     default List<ArticleSummary> search(String query) {
         return search(query, "");
     }

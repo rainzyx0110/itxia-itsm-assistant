@@ -1,5 +1,6 @@
 package com.itxia.kb;
 
+import com.itxia.common.FaultCodes;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +34,11 @@ public class WikiRetrieval {
 
     public List<WikiSearch.ArticleSummary> search(String query, String category) {
         String normalizedCategory = category == null ? "" : category.strip().toUpperCase(Locale.ROOT);
+        // Similar-looking tokens are not evidence for a different fault.
+        Optional<String> faultCode = FaultCodes.exact(query.strip());
+        if (faultCode.isPresent()) {
+            return wiki.searchFaultCode(faultCode.get(), normalizedCategory);
+        }
         List<WikiSearch.ArticleSummary> lexical = wiki.search(query, normalizedCategory);
         if (query.isBlank() || index == null) {
             return lexical;

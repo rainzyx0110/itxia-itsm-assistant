@@ -27,7 +27,7 @@
 - **截图 OCR 排障**：本地 RapidOCR（只监听环回地址）提取错误码；截图与完整识别文字留在本机，仅错误码注入模型上下文。
 - **三角色 Web 门户**：员工 AI 助手 / 我的工单 / 自助知识库 / 设备台账；工程师工作台；主管 ECharts 效能大屏 / 派单调度台 / Wiki Diff 审核台 / 台账管理 / SLA 配置 / AI 与 MCP 审计中心。
 - **MCP Streamable HTTP Server `/mcp`**：7 个工具 + `wiki://index`、`wiki://article/{code}` 资源；外部令牌 SHA-256 存库，写工具强制 `confirmed=true` + `idempotencyKey`，调用统一写入审计。
-- **演示数据**：3 个部门、6 个业务账号和 1 个演示管理员、12 台设备、15 篇 SOP、20 张历史工单、30 个 AI 排障会话（18 个自助解决，演示自助解决率 60%）。
+- **演示数据**：3 个部门、6 个业务账号和 1 个演示管理员、12 台设备、16 篇 SOP、20 张历史工单、30 个 AI 排障会话（18 个自助解决，演示自助解决率 60%）。
 
 > 外部 Chat / Embedding / RapidOCR 均为可选增强：没有模型密钥时系统使用确定性路由、Wiki 检索与本地工具编排完成完整演示；启用 `vector` 时使用 Qdrant；启用 `ocr` 时使用本地 RapidOCR 服务。Redis 不可用时催单冷却自动回退到 MySQL 时间线校验。
 
@@ -194,7 +194,7 @@ export EMBEDDING_API_KEY="<key>"
 mvn -Dspring-boot.run.profiles=demo,ai,vector spring-boot:run
 ```
 
-Embedding 与 Chat 端点解耦。同步任务按 MySQL 已发布版本补齐/覆盖 Qdrant 点；`QDRANT_URL`、`QDRANT_API_KEY`、`QDRANT_WIKI_MIN_SCORE`、`QDRANT_WIKI_POLL_MILLIS` 可调。检索用 MySQL 全文与 Qdrant 语义结果做 RRF。
+Embedding 与 Chat 端点解耦。同步任务按 MySQL 已发布版本补齐/覆盖 Qdrant 点；`QDRANT_URL`、`QDRANT_API_KEY`、`QDRANT_WIKI_MIN_SCORE`、`QDRANT_WIKI_POLL_MILLIS` 可调。普通描述用 MySQL 全文与 Qdrant 语义结果做 RRF。单独搜索受支持的完整故障码时，只匹配已发布词条标题、摘要或正文中的完整代码，不用相似码替代。
 
 ### 本地截图 OCR
 
@@ -245,6 +245,7 @@ python3 scripts/smoke_full.py             # AI 路由/HYBRID/HITL、KCS 审核�
 python3 scripts/verify_features.py        # 逐项验收全部模块（使用可丢弃演示库）
 python3 scripts/smoke_wiki_vector.py      # 需要 vector profile + Qdrant
 python3 scripts/smoke_screenshot_ocr.py   # 需要 ocr profile；无模型时加 --wiki-only
+python3 scripts/verify_screenshot_sops.py # 7 张样例，需 ocr + ai 和真实模型，建议启用 vector
 ```
 
 `smoke_full.py` 不依赖外部模型，也可在接入模型后运行：它会验证路由、确认卡片、KCS 草稿生成/发布、主管大屏以及 MCP 工具列表与幂等写入；`verify_features.py` 逐项覆盖认证权限、设备台账、SLA、工单全生命周期、Wiki 审核、Agent 模型与卡片、通知大屏和 MCP。
@@ -284,6 +285,7 @@ com.itxia
 | `V5__workflow_extensions.sql` | 催单升级、KCS 来源工单、OCR 状态、HITL 动作令牌、幂等记录、系统设置 |
 | `V6__seed_full_knowledge_base.sql` | 补齐 15 篇企业 SOP 词条 |
 | `V7__distinguish_legacy_outcomes.sql` | 非预置的旧自助结果标记为 UNVERIFIED，不计入确认解决数 |
+| `V8__screenshot_sops.sql` | 新增蓝屏 SOP，更新 5 篇未改动的预置词条并保留旧版。已有后续版本或待审稿时跳过，请通过审核台合并。 |
 
 演示历史工单、设备与 30 个 AI 会话由 `demo` profile 的 `DemoData` 启动器幂等写入（只在无 `IT-DEMO-*`/`demo-conv-*` 数据时执行）。
 

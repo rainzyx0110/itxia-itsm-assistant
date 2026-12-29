@@ -1,12 +1,12 @@
 package com.itxia.attachment;
 
+import com.itxia.common.FaultCodes;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,10 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class ScreenshotAttachments {
     private static final Logger LOG = LoggerFactory.getLogger(ScreenshotAttachments.class);
     private static final long MAX_PIXELS = 10_000_000;
-    private static final Pattern ERROR_CODE = Pattern.compile(
-            "(?i)\\b0x\\h*[0-9a-f]{4,8}\\b|\\bERR_[A-Z][A-Z0-9_]{3,63}\\b"
-                    + "|\\b(?:IRQL_NOT_LESS_OR_EQUAL|PAGE_FAULT_IN_NONPAGED_AREA|KERNEL_SECURITY_CHECK_FAILURE|INACCESSIBLE_BOOT_DEVICE|CRITICAL_PROCESS_DIED|SYSTEM_SERVICE_EXCEPTION)\\b");
-
     private final JdbcClient jdbc;
     private final Path storage;
     private final ObjectProvider<ImageUnderstandingService> ocr;
@@ -142,10 +138,7 @@ public class ScreenshotAttachments {
     }
 
     public static List<String> codes(String text) {
-        return ERROR_CODE.matcher(text).results()
-                .map(match -> match.group().replaceAll("\\h+", "").toUpperCase(Locale.ROOT))
-                .map(code -> code.startsWith("0X") ? "0x" + code.substring(2) : code)
-                .distinct().limit(5).toList();
+        return FaultCodes.extract(text);
     }
 
     private static String displayName(String original) {
